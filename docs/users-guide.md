@@ -378,7 +378,7 @@ df12-duplication install --repository .
 `pyproject.toml`. `--timeout <seconds>` (default 120) bounds each detector
 invocation, including the version check that `check` runs and the one `install`
 uses to prove the binary; a timeout is a failed analysis and exits `2`. `allow`
-runs no detector, so it ignores the option. The command never derives the
+runs the detector too, so it honours the option. The command never derives the
 target from where it is installed, never changes the process working directory,
 and ignores `PYTHONPATH`. Relative paths (the roots, and a relative `--binary`)
 resolve against the selected repository. `--version` prints the package
@@ -434,9 +434,12 @@ Keys carry no line numbers, so moving code does not invalidate an entry.
 
 `allow` accepts one or many `--member` values (the legacy `--first` and repeated
 `--second` options still work), rejects a blank reason or malformed key before
-touching the file, preserves comments, unrelated tables and file permissions,
-and is idempotent: repeating a member set updates its reason instead of adding
-a duplicate. Editing is serialized with an advisory lock, so concurrent `allow`
+touching the file, runs the detector and refuses with exit `2` and
+`covers no reported family` unless the keys cover every location of a family it
+currently reports (so a misspelled key or a partial member set records
+nothing), preserves comments, unrelated tables and file permissions, and is
+idempotent: repeating a member set updates its reason instead of adding a
+duplicate. Editing is serialized with an advisory lock, so concurrent `allow`
 runs (and `df12-skylos allow` runs) on one manifest do not lose each other's
 changes. The lock coordinates participating commands only, not arbitrary
 editors, and needs POSIX `flock`: Linux and macOS. Native Windows is not
@@ -511,10 +514,11 @@ df12-skylos allow --repository . \
 
 `--repository` defaults to the invocation directory. The target is never
 derived from where the command is installed, the working directory is never
-changed, and the scan runs in an isolated child interpreter (`-I`) that ignores
-`PYTHONPATH` and cannot import a `skylos` package committed in the scanned
-checkout. `--version` prints the package version, the Skylos pin, the installed
-Skylos and the running interpreter.
+changed, and the scan runs in a child interpreter started with `-P -s` and no
+`PYTHON*` variable but the fixed hash seed, so `PYTHONPATH` and the working
+directory cannot reach imports and a `skylos` package committed in the scanned
+checkout cannot be imported. `--version` prints the package version, the Skylos
+pin, the installed Skylos and the running interpreter.
 
 ### Skylos options
 
@@ -543,6 +547,18 @@ also refused: a root with no Python files only logs
 `No Python files found in <root>`, and the command treats that as a failed
 scan. Skylos with a non-strict gate exits `0` even with findings, so the
 command requires `strict = true`.
+
+### Reproducible results
+
+Native Skylos names a module by stripping its path at the first source-root name
+(`src`, `lib` or `python`) it meets while iterating a set, so under a random
+string hash seed the same tree could be named differently from run to run and
+an entry point would match or miss. `check` therefore always starts the scan
+under `PYTHONHASHSEED=2`, whatever the caller's environment holds, and the
+verdict for a given tree no longer varies between runs. Entry-point rules are
+matched against the names that seed produces. The child cannot use `-I` for
+isolation, because isolated mode ignores `PYTHONHASHSEED`; it uses `-P -s` and
+strips the other `PYTHON*` variables instead.
 
 ### Configuration
 
@@ -654,12 +670,12 @@ these targets in order:
   the shared spelling gate.
 - `audit`: run `pip-audit` and, when Rust is enabled, `cargo audit`.
 
-The `lint-python` target runs Ruff, then Interrogate with
-`interrogate --fail-under 100 $(PYTHON_TARGETS)` to enforce 100% docstring
-coverage for the Python targets, then a pinned Pylint (`PYLINT_VERSION`) on
-uv-managed PyPy 3.12 (`PYLINT_PYTHON`), installed through `uv tool run`.
-`syntax-error` stays enabled, so a module that PyPy cannot parse fails the lint
-rather than being skipped.
+The `lint-python` target first runs the `interrogate` target, which enforces
+100% docstring coverage over `$(INTERROGATE_TARGETS)` (the Python targets and
+`scripts`) and fails on any `MISSED` row, then Ruff, then a pinned Pylint
+(`PYLINT_VERSION`) on uv-managed PyPy 3.12 (`PYLINT_PYTHON`), installed through
+`uv tool run`. `syntax-error` stays enabled, so a module that PyPy cannot parse
+fails the lint rather than being skipped.
 
 The spelling target regenerates the tracked `typos.toml` from the live shared
 dictionary and the `typos.local.toml` overlay on every run, so `typos.toml` is

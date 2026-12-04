@@ -81,10 +81,11 @@
   - The generated Makefile wiring for these targets is:
     - `make check-fmt` runs Ruff formatting checks with
       `ruff format --check $(PYTHON_TARGETS)`.
-    - `make lint` runs `make lint-python`; `make lint-python` runs
-      `ruff check $(PYTHON_TARGETS)`, enforces 100% docstring coverage with
-      `interrogate --fail-under 100 $(PYTHON_TARGETS)`, and runs the
-      PyPy-backed Pylint runner against `$(PYLINT_TARGETS)`.
+    - `make lint` runs `make lint-python`; `make lint-python` first runs
+      `make interrogate` (100% docstring coverage over
+      `$(INTERROGATE_TARGETS)`, failing on any `MISSED` row), then
+      `ruff check $(PYTHON_TARGETS)`, and runs the PyPy-backed Pylint runner
+      against `$(PYLINT_TARGETS)`.
     - `make typecheck` runs `ty check $(PYTHON_TARGETS)`.
     - `make test` runs `pytest -v -n $(PYTEST_XDIST_WORKERS)` and honours
       `WITH_ACT=1` through `RUN_ACT_VALIDATION=1`.
@@ -94,7 +95,7 @@
 
   - **Markdown files (`.md` only):**
     - **Linting:** Passes markdown lint checks (`make markdownlint`).
-    - **Spelling:** Passes the en-GB-oxendict gate (`make spelling`).
+    - **Spelling:** Passes the en-GB-oxendict spelling gate (see Spelling below).
     - **Mermaid diagrams:** Passes validation using nixie (`make nixie`).
 - **Committing:**
   - Only changes that meet all quality gates should be committed.
@@ -232,42 +233,6 @@ Additional docs:
   allowlisting, and command mocking patterns with `cmd-mox`.
 - Before adding or updating helper scripts, read the scripting standards guide
   and follow its `Cyclopts`, `cuprum`, `pathlib`, and `cmd-mox` conventions.
-
-## Additional tooling
-
-The following tooling is available in this environment:
-
-- `mbake` — A Makefile validator. Run using `mbake validate Makefile`.
-- `strace` — Traces system calls and signals made by a process; useful for
-  debugging runtime behaviour and syscalls.
-- `gdb` — The GNU Debugger, for inspecting and controlling programs as they
-  execute (or post-mortem via core dumps).
-- `ripgrep` — Fast, recursive text search tool (`grep` alternative) that
-  respects `.gitignore` files.
-- `ltrace` — Traces calls to dynamic library functions made by a process.
-- `valgrind` — Suite for detecting memory leaks, profiling, and debugging
-  low-level memory errors.
-- `bpftrace` — High-level tracing tool for eBPF, using a custom scripting
-  language for kernel and application tracing.
-- `lsof` — Lists open files and the processes using them.
-- `htop` — Interactive process viewer (visual upgrade to `top`).
-- `iotop` — Displays and monitors I/O usage by processes.
-- `ncdu` — NCurses-based disk usage viewer for finding large files/folders.
-- `tree` — Displays directory structure as a tree.
-- `bat` — `cat` clone with syntax highlighting, Git integration, and paging.
-- `delta` — Syntax-highlighted pager for Git and diff output.
-- `tcpdump` — Captures and analyses network traffic at the packet level.
-- `nmap` — Network scanner for host discovery, port scanning, and service
-  identification.
-- `lldb` — LLVM debugger, alternative to `gdb`.
-- `eza` — Modern `ls` replacement with more features and better defaults.
-- `fzf` — Interactive fuzzy finder for selecting files and commands.
-- `hyperfine` — Command-line benchmarking tool with statistical output.
-- `shellcheck` — Linter for shell scripts.
-- `fd` — Fast user-friendly `find` alternative with sensible defaults.
-- `checkmake` — Linter for `Makefile`s, ensuring best practices.
-- `srgn` — Structural grep and syntax-tree pattern editing.
-- `difft` **(Difftastic)** — Semantic diff tool that compares code structure.
 
 ## Key takeaway
 

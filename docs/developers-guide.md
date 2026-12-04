@@ -64,8 +64,8 @@ The runtime dependency is bounded to `pylint>=3.3,<5`. Dataclass base inference
 uses Astroid's private `Instance._proxied` bridge because no public API exposes
 the underlying `ClassDef`; a new Pylint major version therefore requires the
 focused inference and inherited-layout tests to be revalidated before widening
-the range. [ADR 001](adr-001-conservative-dataclass-layout-analysis.md) records
-the conservative analysis, caching, and compatibility decision.
+the range. [ADR 001](adrs/adr-0001-conservative-dataclass-layout-analysis.md)
+records the conservative analysis, caching, and compatibility decision.
 
 The dataclass-slots decorator pass preserves source order. Decorators below
 `dataclass` run first and suppress the check unless they are a proven
@@ -197,7 +197,7 @@ lock protocol: an advisory `flock` on a stable `.<name>.df12.lock` sidecar of
 the resolved manifest, held across read, validation, edit and atomic
 replacement), `_atomic.py`, `_validate.py`, `_errors.py`, `_log.py` (structured
 boundary logging, silent unless `--verbose`) and `_pathglob.py`. The design
-decisions are recorded in [ADR 002](adr-002-df12-duplication-command.md).
+decisions are recorded in [ADR 002](adrs/adr-0002-df12-duplication-command.md).
 
 `_pathglob.py` supplies `PurePosixPath.full_match` on Python 3.12 by porting
 CPython's `glob.translate` and `fnmatch` translation. On 3.13 and later it
@@ -242,7 +242,8 @@ authority; the package validates, invokes and adapts.
 | `allow.py`    | documented-whitelist authoring through the shared manifest transaction      |
 | `commands.py` | `check`, `validate-config` and `allow`, and the exit statuses               |
 
-The design decisions are recorded in [ADR 003](adr-003-df12-skylos-command.md).
+The design decisions are recorded in
+[ADR 003](adrs/adr-0003-df12-skylos-command.md).
 
 It reuses `_manifest.py` (the one lock protocol, shared with
 `df12-duplication`), `_runtime.py` (the subprocess boundary and repository
@@ -294,12 +295,40 @@ spelling is `make all`. Narrower Make targets may be invoked when investigating
 a specific failure, and changes should be reconciled with the aggregate gate
 before being considered complete.
 
-`make lint` runs Ruff, `interrogate --fail-under 100 $(PYTHON_TARGETS)` for
-100% docstring coverage across `$(PYTHON_TARGETS)`, and Pylint.
+`make lint` runs `make interrogate`, Ruff and Pylint. The `interrogate` target
+requires 100% docstring coverage across `$(INTERROGATE_TARGETS)`, which is
+`$(PYTHON_TARGETS)` and `scripts`. `scripts/uv_gate.py` is the vendored
+shared-actions helper; it is not edited here, and it ships with complete
+docstrings. The target prints every definition it scans and also fails on any
+`MISSED` row, because interrogate rounds its percentage to one decimal and so
+can pass a lone gap in a sufficiently large codebase. Interrogate 1.7.0 skips a
+path whose first component below a target begins with `.tox`, `.venv`, `venv`,
+`.git` or `.hg`; `tests/test_interrogate_gate.py` fails if a tracked Python
+file sits at such a name, or in a directory of that name, directly under a
+target, and asserts the rest of the wiring.
 
 Run `make audit` as the dependency vulnerability gate. It runs `pip-audit` for
 Python dependencies, and Rust-enabled projects also run `cargo audit` from the
 `rust_extension` crate directory.
+
+## Detector benchmarks
+
+`benchmarks/dead_code` and `benchmarks/duplication` hold the labelled corpora,
+oracle expectations, result normalizers and retained evidence behind the choice
+of Skylos for `df12-skylos` and nose for `df12-duplication`. They are
+development-only: the wheel ships `df12_python_lints` alone, and no consumer
+repository keeps detector benchmarking code. Each directory's `README.md`
+explains its corpus, the commands that produced the retained results, and why
+the normalizers are specific to the released report schemas they cover.
+
+The tests in `tests/test_dead_code_benchmark*.py` and
+`tests/test_duplication_benchmark*.py` exercise the normalizers and scorers
+against synthetic reports; they never run a detector. `pythonpath = ["."]` in
+`pyproject.toml` lets them import the `benchmarks` package from the repository
+root. The corpora hold intentional dead and duplicated code as ground truth, so
+Pylint ignores `benchmarks/*/corpus` and each corpus module carries its own
+file-level Ruff suppression. Do not edit a corpus file or relabel an
+expectation to make a detector pass: the expectations pin source locations.
 
 ## Automation scripts
 
@@ -320,8 +349,8 @@ actions under `.github/`.
 
 - `.github/workflows/ci.yml` runs on pushes to `main` and on pull requests. It
   sets up Python 3.13, installs `uv`, validates the generated `Makefile` with
-  `mbake`, runs `make build`, `make check-fmt`, `make lint` (Ruff +
-  `interrogate --fail-under 100 $(PYTHON_TARGETS)` + Pylint), `make typecheck`,
+  `mbake`, runs `make build`, `make check-fmt`, `make lint` (the `interrogate`
+  target over `$(INTERROGATE_TARGETS)` + Ruff + Pylint), `make typecheck`,
   `make spelling`, and `make audit` except for Dependabot pull requests via
   `if: github.actor != 'dependabot[bot]'`, then delegates coverage generation
   to the shared coverage action. When the Rust extension is enabled, it also
@@ -347,19 +376,8 @@ actions under `.github/`.
 - `.github/workflows/build-wheels.yml` is a reusable workflow for extension
   builds. It accepts a Python version and builds wheels across Linux, Windows,
   and macOS architectures via `.github/actions/build-wheels`.
-- `.github/workflows/coverage-main.yml` runs on pushes to `main` and on
-  dispatch, and is the only CodeScene caller. A
-  `Check CodeScene token availability` step (id `codescene_token`) runs exactly
-  `echo "available=${{ secrets.CS_ACCESS_TOKEN != '' }}" >> "$GITHUB_OUTPUT"`,
-  with no `if:` and no `env`. The upload runs only when that output is `true`
-  and `github.ref` is `refs/heads/main`, and takes the token as its
-  `access-token` input, so no `env` holds it: the upload is a composite action
-  whose nested steps inherit the calling step's `env`.
-  `tests/test_codescene_publisher.py` holds the shape and requires the token to
-  be named exactly at the check's command and the upload's input.
-- `.github/workflows/get-codescene-sha.yml` is manually dispatched. It fetches
-  the CodeScene coverage CLI installer, computes its SHA-256 digest, and writes
-  the result to the `CODESCENE_CLI_SHA256` repository variable.
+- `.github/workflows/coverage-main.yml` is the one CodeScene publisher; see
+  "CodeScene coverage publication" below.
 - `.github/actions/build-wheels` wraps `cibuildwheel` with `uvx` and uploads
   architecture-specific wheel artefacts.
 - `.github/actions/pure-python-wheel` builds a pure Python wheel with
@@ -367,10 +385,13 @@ actions under `.github/`.
 - `.github/dependabot.yml` enables dependency update pull requests for GitHub
   Actions and Python packages. Rust-enabled projects also receive Cargo updates.
 
-The `CS_ACCESS_TOKEN` secret must be configured when CodeScene coverage upload
-is required. The `CODESCENE_CLI_SHA256` variable should be populated using the
-refresh workflow, so CI can verify the downloaded CodeScene installer before
-upload.
+The `CS_ACCESS_TOKEN` secret belongs in the `codescene` environment, whose
+deployment policy admits `main` alone. Without it the publisher skips the
+upload, writes a warning and still succeeds. If a repository- or
+organization-level `CS_ACCESS_TOKEN` also exists, move it into the environment
+and delete the broader copy: GitHub makes broader secrets available to
+workflows outside the environment, and the publisher falls back to them when
+the environment has none.
 
 ## Shared spelling configuration
 
@@ -460,3 +481,64 @@ honoured by putting that uv's directory on `PATH`, so the executable must be
 named `uv`. A Git-sourced tool that is not cached yet needs uv 0.11.28 or
 newer; with an older uv, running the tool once with `uvx` warms the cache.
 `uv.lock` changes only through a manual `uv lock`; the gates never change it.
+
+## CodeScene coverage publication
+
+Main owns CodeScene (CV-005). Nothing a pull request can start talks to
+CodeScene or holds its credential.
+
+- **Pull requests** (`.github/workflows/ci.yml`) run the tests, then measure
+  coverage and ratchet it with the shared `generate-coverage` action over
+  `./df12_python_lints`. The report is not uploaded anywhere.
+- **Main** (`.github/workflows/coverage-main.yml`) is the one publisher. It
+  runs on each push to `main` and on manual dispatch (which must target `main`:
+  the `codescene` environment, whose deployment policy admits `main` alone,
+  refuses a dispatch from any other branch before the job runs). It generates
+  the same coverage, writes the ratchet baseline that pull requests compare
+  against, and uploads through the shared `upload-codescene-coverage` action.
+  With no `CS_ACCESS_TOKEN` in the environment, the upload step is skipped and
+  a separate step writes a warning, so the run still succeeds and the publisher
+  works before a CodeScene project exists.
+- **Known exception.** Merges made with `GITHUB_TOKEN`, such as Dependabot
+  automerge, fire no push event, so they reach the publisher only through a
+  later push or a manual dispatch. A manual dispatch uploads coverage but does
+  not save the ratchet baseline, which the shared action writes only on a push
+  to `main`; pull requests keep comparing against the older baseline until a
+  later push advances it.
+
+The `generate-coverage` selection in both workflows must match field for field
+(`python-source`, format and interpreter), and `.github/cv005.toml` repeats the
+`python-source`.
+
+### The CV-005 contract check
+
+`make test-workflow-contracts` runs the shared `cv005-contracts` checker
+against this repository's workflows. `make all` includes it, and CI runs it.
+The checker is fetched from the `leynos/shared-actions` commit named by
+`CV005_CONTRACTS_REF` in the `Makefile`, so the first run needs network access.
+Always pin a full 40-character commit: a fix to the contract arrives as a pin
+bump, never as a local copy of the rules. The command exits 0 when every clause
+holds, 1 with one `clause: message` line per violation, and 2 when the tree or
+the configuration cannot be read.
+
+## YAML lint
+
+`make lint` runs `make yamllint` and `make actionlint` as prerequisites.
+`make yamllint` runs `yamllint --strict` over every tracked `.yml` and `.yaml`
+file, reading `.yamllint.yml`, which extends the estate base
+`.yamllint-estate.yml` (a verbatim copy of the estate canon; do not edit it).
+The base ignores Helm chart templates (`**/charts/**/templates/`), so a tracked
+file there is passed to yamllint but not checked, and a local `ignore` in
+`.yamllint.yml` replaces that entry rather than adding to it. Run it from the
+repository root, because yamllint resolves `extends` against the current
+directory. `make actionlint` checks the GitHub Actions workflows, accepting the
+runner labels in `.github/actionlint.yaml`, and runs ShellCheck over their Bash
+and `sh` `run:` scripts when it is on `PATH` (it skips PowerShell steps).
+
+Install the tools locally at the versions CI uses:
+`uv tool install yamllint==1.38.0`, and the `actionlint` 1.7.12 and
+`shellcheck` 0.11.0 release binaries (a package manager's builds can differ and
+change what the lint reports). CI installs the same pinned versions with the
+`install-yaml-lint` action of `leynos/shared-actions` before it runs
+`make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
+they are not on `PATH`.
