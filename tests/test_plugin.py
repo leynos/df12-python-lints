@@ -1,4 +1,13 @@
-"""Tests for the plugin registration entry point."""
+"""Tests for the plugin registration entry point.
+
+The module verifies that ``df12_python_lints.register()`` is idempotent per
+linter and per exact checker class. It covers repeated registration, a forced
+plugin reload (as Pylint performs in each ``--jobs`` worker), partial
+registration where some df12 checkers are already present, independent linters
+that must not share checker instances, and an end-to-end ``--jobs 2`` run that
+must report each finding once (issue #24). A Hypothesis property checks the
+same invariant over arbitrary subsets of pre-registered checkers.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +16,8 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import] - drives Pylint'
 import sys
 import typing as typ
 
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from pylint.lint import PyLinter
 
 import df12_python_lints
@@ -201,3 +212,48 @@ def test_each_finding_is_reported_once_under_parallel_jobs(
     assert parallel == serial, (
         f"expected --jobs 2 to match --jobs 1 ({serial}); got {parallel}"
     )
+
+
+def _plugin_checker_classes() -> list[type[BaseChecker]]:
+    """Return every df12 checker class, as a freshly registered linter holds them."""
+    reference = PyLinter()
+    df12_python_lints.register(reference)
+    return [type(checker) for checker in _plugin_checkers(reference)]
+
+
+_CHECKER_COUNT = len(_plugin_checker_classes())
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    preregistered=st.sets(st.sampled_from(range(_CHECKER_COUNT))),
+    repeats=st.integers(min_value=1, max_value=4),
+)
+def test_register_is_idempotent_over_any_preregistered_subset(
+    preregistered: set[int], repeats: int
+) -> None:
+    """Any subset of pre-registered checkers ends with each class exactly once.
+
+    The checkers already present keep their instances, the missing ones are
+    added, and further calls to ``register`` change nothing.
+    """
+    classes = _plugin_checker_classes()
+    linter = PyLinter()
+    kept = {}
+    for index in sorted(preregistered):
+        checker = classes[index](linter)
+        linter.register_checker(checker)
+        kept[classes[index]] = checker
+
+    for _ in range(repeats):
+        df12_python_lints.register(linter)
+
+    registered = [type(checker) for checker in _plugin_checkers(linter)]
+    assert sorted(registered, key=lambda c: c.__name__) == sorted(
+        classes, key=lambda c: c.__name__
+    ), f"expected each df12 checker class exactly once; got {registered}"
+    for checker in _plugin_checkers(linter):
+        if type(checker) in kept:
+            assert checker is kept[type(checker)], (
+                f"expected the pre-registered {type(checker).__name__} to be kept"
+            )
