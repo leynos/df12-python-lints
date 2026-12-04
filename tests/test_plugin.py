@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import subprocess  # ruff: ignore[suspicious-subprocess-import] - drives Pylint's worker pool end to end.
+import sys
 import typing as typ
 
 from pylint.lint import PyLinter
@@ -9,6 +12,8 @@ from pylint.lint import PyLinter
 import df12_python_lints
 
 if typ.TYPE_CHECKING:
+    import pathlib
+
     from pylint.checkers.base_checker import BaseChecker
 
 
@@ -145,3 +150,53 @@ def test_message_ids_remain_unique_after_r9111_integration() -> None:
         "prefer-type-statement": "R9112",
     }
     assert by_symbol == expected, f"unexpected message identifiers: {by_symbol!r}"
+
+
+def test_each_finding_is_reported_once_under_parallel_jobs(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Pylint's ``--jobs 2`` worker pool reports each plugin finding once.
+
+    Pylint re-invokes ``register`` in every worker on a linter that already
+    carries the checkers, so an unconditional registration reports every
+    finding once per worker (issue #24).
+    """
+    source = (
+        '"""Fixture module."""\n\n\n'
+        "def check(value: int) -> None:\n"
+        '    """Assert without a message."""\n'
+        "    assert value > 0\n"
+    )
+    paths = []
+    for name in ("first.py", "second.py"):
+        path = tmp_path / name
+        path.write_text(source, encoding="utf-8")
+        paths.append(str(path))
+
+    def findings(jobs: int) -> list[tuple[str, int]]:
+        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argument vector.
+            [
+                sys.executable,
+                "-m",
+                "pylint",
+                "--load-plugins=df12_python_lints",
+                "--disable=all",
+                "--enable=assert-missing-message",
+                "--output-format=json",
+                f"--jobs={jobs}",
+                *paths,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+        messages = json.loads(result.stdout)
+        return sorted((m["path"], m["line"]) for m in messages)
+
+    serial = findings(1)
+    parallel = findings(2)
+    assert len(serial) == 2, f"expected one finding per file serially; got {serial}"
+    assert parallel == serial, (
+        f"expected --jobs 2 to match --jobs 1 ({serial}); got {parallel}"
+    )
