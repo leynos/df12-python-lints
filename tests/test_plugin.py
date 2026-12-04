@@ -174,6 +174,7 @@ def test_each_finding_is_reported_once_under_parallel_jobs(
         paths.append(str(path))
 
     def findings(jobs: int) -> list[tuple[str, int]]:
+        """Return the sorted ``(path, line)`` findings Pylint reports at *jobs*."""
         result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argument vector.
             [
                 sys.executable,
