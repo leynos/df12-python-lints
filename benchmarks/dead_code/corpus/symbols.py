@@ -69,7 +69,7 @@ def _function_with_unused_parameter(
 class UsedClass:
     """Provide a method used by the benchmark fixture."""
 
-    def value(self) -> int:  # ruff: ignore[no-self-use] - instance call retains the instantiated-class fixture.
+    def value(self) -> int:  # ruff: ignore[unused-self] - instance call retains the instantiated-class fixture.
         """Return the class fixture's constant value.
 
         Returns

@@ -13,7 +13,7 @@ if typ.TYPE_CHECKING:
 
 
 @contextlib.contextmanager
-def _open_directory(directory: pathlib.Path) -> cabc.Iterator[int]:
+def _open_directory(directory: pathlib.Path) -> cabc.Generator[int]:
     """Open a directory descriptor for a scoped ``fsync``.
 
     Yields

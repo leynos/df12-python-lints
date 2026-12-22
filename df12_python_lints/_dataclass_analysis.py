@@ -346,7 +346,7 @@ class LayoutAnalyzer:
         return max(inherited_layout, own_layout)
 
     @contextlib.contextmanager
-    def _visiting_node(self, node: nodes.ClassDef) -> cabc.Iterator[None]:
+    def _visiting_node(self, node: nodes.ClassDef) -> cabc.Generator[None]:
         """Mark *node* as visiting for the duration of recursive analysis."""
         self._visiting.add(node)
         try:

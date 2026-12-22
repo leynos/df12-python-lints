@@ -127,7 +127,7 @@ def mean_weighted_rating(entries: list[dict[str, float]]) -> float:
 class InvoiceExporter:
     """Export invoices after structural validation."""
 
-    def validate(  # ruff: ignore[no-self-use] - the method-clone fixture requires instance methods.
+    def validate(  # ruff: ignore[unused-self] - the method-clone fixture requires instance methods.
         self, document: dict[str, object]
     ) -> list[str]:
         """Return the validation problems for an invoice document.

@@ -79,7 +79,7 @@ def constant_false_branch() -> int:
     return 59
 
 
-def conditional_return(flag: bool) -> int:  # ruff: ignore[boolean-type-hint-positional-argument] - boolean selects the conditional-return fixture.
+def conditional_return(flag: bool) -> int:  # ruff: ignore[boolean-annotated-positional-parameter] - boolean selects the conditional-return fixture.
     """Return the fixed value after the conditional branch.
 
     Parameters
