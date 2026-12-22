@@ -43,7 +43,7 @@ ALLOW_HINT = (
 
 
 @contextlib.contextmanager
-def _neutral_files() -> cabc.Iterator[NeutralFiles]:
+def _neutral_files() -> cabc.Generator[NeutralFiles]:
     """Own the lifecycle of the empty native configuration files for one query.
 
     Yields

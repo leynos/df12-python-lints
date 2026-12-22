@@ -118,7 +118,7 @@ def weighted_average_score(rows: list[dict[str, float]]) -> float:
 class OrderExporter:
     """Export orders after structural validation."""
 
-    def validate(  # ruff: ignore[no-self-use] - the method-clone fixture requires instance methods.
+    def validate(  # ruff: ignore[unused-self] - the method-clone fixture requires instance methods.
         self, payload: dict[str, object]
     ) -> list[str]:
         """Return the validation problems for an order payload.

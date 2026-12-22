@@ -314,7 +314,7 @@ class TestConcurrency:
     def test_any_interleaving_of_edits_converges_to_their_union(
         self,
         plans: list[list[tuple[str, str]]],
-        spell_with_symlink: bool,  # ruff: ignore[boolean-type-hint-positional-argument] - a Hypothesis-injected argument.
+        spell_with_symlink: bool,  # ruff: ignore[boolean-annotated-positional-parameter] - a Hypothesis-injected argument.
     ) -> None:
         """The final manifest holds exactly the keys that some worker set.
 

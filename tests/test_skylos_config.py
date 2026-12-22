@@ -272,7 +272,7 @@ _PROPERTY = settings(
 def test_generated_safe_roots_are_accepted(
     tmp_path_factory: pytest.TempPathFactory,
     parts: list[str],
-    dotted: bool,  # ruff: ignore[boolean-type-hint-positional-argument] - Hypothesis-injected.
+    dotted: bool,  # ruff: ignore[boolean-annotated-positional-parameter] - Hypothesis-injected.
 ) -> None:
     """A repository-relative directory, however spelled safely, is accepted."""
     repo = _roots_repo(tmp_path_factory)

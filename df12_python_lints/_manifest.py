@@ -54,7 +54,7 @@ def lock_path_for(target: pathlib.Path) -> pathlib.Path:
 
 
 @contextlib.contextmanager
-def manifest_lock(target: pathlib.Path) -> cabc.Iterator[None]:
+def manifest_lock(target: pathlib.Path) -> cabc.Generator[None]:
     """Hold the exclusive advisory lock for one resolved manifest.
 
     Parameters

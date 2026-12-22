@@ -84,7 +84,7 @@ def build_context(
     repository: str | None,
     binary: str | None,
     environment: cabc.Mapping[str, str],
-    options: ContextOptions = ContextOptions(),  # ruff: ignore[function-call-in-default-argument] - frozen, shared default.
+    options: ContextOptions = ContextOptions(),
 ) -> RunContext:
     """Construct the run context at the CLI boundary.
 
