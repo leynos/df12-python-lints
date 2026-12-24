@@ -73,3 +73,17 @@ not a string is refused rather than treated as unchanged.
 - A new Skylos release needs a re-probe of the facts above and a pin change in
   two places guarded by a test.
 - Native Windows is not supported for authoring.
+
+## Addendum, 2026-12-24: `prune` is a separate command
+
+Exceptions go stale without failing anything, so `df12-skylos prune` finds and
+removes them. It is not part of `check`, for three reasons:
+
+- it needs several scans, where the gate needs one;
+- an exception can hide nothing today and still record a decision to keep, such
+  as code delivered ahead of its caller, so a person should read the result; and
+- a stale entry is not dead code, and must not turn the gate red after an
+  unrelated change.
+
+It exits `1` when it lists stale names, so a project can still choose to gate
+on it.

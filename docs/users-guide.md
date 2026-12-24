@@ -519,6 +519,7 @@ df12-skylos validate-config --repository .
 df12-skylos allow --repository . \
   --symbol '_write_mode' \
   --reason 'The framework invokes this override through its runtime dispatch contract.'
+df12-skylos prune --repository .
 ```
 
 `--repository` defaults to the invocation directory. The target is never
@@ -536,6 +537,9 @@ pin, the installed Skylos and the running interpreter.
   is a failed analysis and exits `2`.
 - `allow --symbol <name> --reason <text>`: both are required; see
   [Documented exceptions](#documented-exceptions).
+- `prune [--write] [--timeout <seconds>]`: lists or removes exceptions that hide
+  nothing; see [Stale exceptions](#stale-exceptions). The timeout bounds each
+  scan.
 - `--verbose` (before the subcommand): logs each operation and the scan
   subprocess, with outcome and elapsed time, to standard error.
 - `--version`: prints versions and exits. `validate-config` takes only
@@ -543,8 +547,8 @@ pin, the installed Skylos and the running interpreter.
 
 ### Skylos exit status
 
-- `0`: a completed clean gate, or a valid configuration.
-- `1`: blocking findings.
+- `0`: a completed clean gate, a valid configuration, or nothing left to prune.
+- `1`: blocking findings, or stale exceptions listed by `prune`.
 - `2`: invalid configuration or a failed analysis.
 
 Native Skylos with `--gate` exits `0` for a pass, `1` for blocking findings and
@@ -630,6 +634,39 @@ that `df12-duplication allow` uses, so concurrent runs of either command on one
 manifest do not lose each other's changes. The lock needs POSIX `flock` (Linux
 and macOS). Native `skylos whitelist` is not used: it edits the file with text
 substitution and no lock.
+
+### Stale exceptions
+
+An exception can outlive its cause: the code gains a caller Skylos can follow,
+or another rule starts to cover it. The entry then hides nothing, but it would
+still hide the symbol if it died later.
+
+```bash
+df12-skylos prune            # list stale names; exits 1 when there are any
+df12-skylos prune --write    # remove them from pyproject.toml
+```
+
+`prune` needs a passing gate. It scans with every named exception removed, and
+takes the names that match no finding as candidates. It then scans without the
+candidates and restores any that turn out to be needed, until that scan is
+clean. A run takes:
+
+- no scan when no exception names a symbol;
+- one scan when the gate is failing;
+- two scans when every name is needed; and
+- three or more when there are candidates to confirm, whether or not they turn
+  out to be stale.
+
+Run it when the code or the Skylos pin changes rather than in every lint.
+
+Names are judged one by one, so a rule that lists several can lose some and
+keep the rest. A rule that selects only by decorator, base class or parent is
+never removed and is reported as not judged. `--write` keeps comments, uses the
+same lock as `allow`, and refuses to edit a manifest that changed during the
+scans. It also needs the entry-point rules to be written next to each other,
+because rules split by other tables cannot be edited safely. Read the diff
+before committing it: an entry can hide nothing today and still record a
+decision to keep, such as code delivered ahead of its caller.
 
 ### The backend pin and the interpreter
 
