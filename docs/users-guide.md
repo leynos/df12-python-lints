@@ -639,9 +639,15 @@ df12-skylos prune --write    # remove them from pyproject.toml
 `prune` needs a passing gate. It scans with every named exception removed, and
 takes the names that match no finding as candidates. It then scans without the
 candidates and restores any that turn out to be needed, until that scan is
-clean. That takes one scan when the gate is failing, two when every exception
-is needed, and three or more when some are stale, so run it when the code or
-the Skylos pin changes rather than in every lint.
+clean. A run takes:
+
+- no scan when no exception names a symbol;
+- one scan when the gate is failing;
+- two scans when every name is needed; and
+- three or more when there are candidates to confirm, whether or not they turn
+  out to be stale.
+
+Run it when the code or the Skylos pin changes rather than in every lint.
 
 Names are judged one by one, so a rule that lists several can lose some and
 keep the rest. A rule that selects only by decorator, base class or parent is

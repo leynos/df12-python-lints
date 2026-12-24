@@ -242,6 +242,7 @@ authority; the package validates, invokes and adapts.
 | `allow.py`    | documented-whitelist authoring through the shared manifest transaction      |
 | `prune.py`    | which exempted names hide nothing, decided by comparing scans               |
 | `report.py`   | parsing of the native JSON report into the names it lists                   |
+| `trial.py`    | a scan of the tree under a temporary manifest                               |
 | `removal.py`  | comment-preserving removal of exempted names from the manifest              |
 | `commands.py` | `check`, `validate-config`, `allow` and `prune`, and the exit statuses      |
 
@@ -261,6 +262,28 @@ the pinned release's order, is:
 --config-file <pyproject> <root>... --category dead_code --gate
 --format concise --no-upload --no-provenance --no-grep-verify
 ```
+
+That is the gate, and the default of `build_command`. With `report=True` the
+gate flags are replaced by `--format json`, so the scan exits `0` with findings
+and lists them on standard output.
+
+`prune` compares such reports:
+
+1. `prune.collect` lists the exempted names. A rule that selects only by
+   decorator, base class or parent names nothing, and is reported as not judged.
+2. `prune.find_stale` requires a clean scan first, removes every name to find
+   the candidates, then restores any candidate that matches a finding and
+   repeats until the scan is clean. It takes the scan as an argument and does
+   no input or output itself.
+3. `trial.scan_without` supplies that scan, under a temporary manifest outside
+   the repository.
+4. With `--write`, the removal runs inside the shared manifest transaction and
+   is refused if the manifest is no longer the one that was judged.
+   `removal.remove` then checks that the document really lost the names.
+
+A failing gate, a changed manifest or a removal that did not take effect raises
+`ToolConfigError`; a scan or report that cannot be trusted raises
+`ToolExecutionError`. All of them exit `2` and leave the manifest as it was.
 
 Native authoring is not reused: `skylos whitelist` edits with regular
 expressions and takes no lock.

@@ -7,7 +7,6 @@ whether an exception hides it needs.
 
 from __future__ import annotations
 
-import itertools
 import json
 import typing as typ
 
@@ -44,12 +43,20 @@ def parse_report(text: str) -> tuple[Finding, ...]:
     if not isinstance(report, dict) or report.get("analysis_errors"):
         msg = "skylos reported an incomplete analysis; run `df12-skylos check`"
         raise ToolExecutionError(msg)
-    findings = itertools.chain.from_iterable(
-        items
+    return tuple(
+        _finding(item)
         for category, items in report.items()
         if category.startswith(_FINDINGS_PREFIX)
+        for item in _objects(category, items)
     )
-    return tuple(_finding(item) for item in findings)
+
+
+def _objects(category: str, items: object) -> list[dict[str, object]]:
+    """Require a category to be an array of objects, as every finding is one."""
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        msg = f"skylos reported `{category}` in an unexpected form"
+        raise ToolExecutionError(msg)
+    return typ.cast("list[dict[str, object]]", items)
 
 
 def _finding(item: cabc.Mapping[str, object]) -> Finding:

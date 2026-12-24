@@ -7,6 +7,7 @@ import io
 import itertools
 import json
 import pathlib
+import tempfile
 import tomllib
 import typing as typ
 
@@ -287,6 +288,38 @@ class TestFindStale:
         stale = prune.find_stale(names, scan)
         assert {name.pattern for name in stale} == excepted - dead, stale
 
+    def test_judging_writes_nothing(
+        self, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The search only asks for scans; the caller decides what to edit."""
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+        live, needed = Exemption(None, "live"), Exemption(None, "needed")
+        asked: list[frozenset[Exemption]] = []
+
+        def scan(removed: frozenset[Exemption]) -> tuple[report.Finding, ...]:
+            """Record the request, and report the name that is needed."""
+            asked.append(removed)
+            return (frozenset({"needed"}),) if needed in removed else ()
+
+        stale = prune.find_stale(frozenset({live, needed}), scan)
+        assert stale == {live}, stale
+        assert asked == [frozenset(), {live, needed}, {live}], asked
+        assert not list(tmp_path.iterdir()), "judging must not write files"
+
+    def test_a_failed_scan_is_not_a_result(self) -> None:
+        """An analysis that did not finish stops the search."""
+
+        def scan(removed: frozenset[Exemption]) -> tuple[report.Finding, ...]:
+            """Fail once names have been removed."""
+            if removed:
+                msg = "incomplete"
+                raise ToolExecutionError(msg)
+            return ()
+
+        with pytest.raises(ToolExecutionError, match="incomplete"):
+            prune.find_stale(frozenset({Exemption(None, "x")}), scan)
+
     @given(
         excepted=st.frozensets(_NAMES, min_size=1),
         reports=st.lists(st.frozensets(_NAMES, max_size=2), max_size=6),
@@ -314,7 +347,15 @@ class TestParseReport:
     """Reports that cannot be trusted are refused."""
 
     @pytest.mark.parametrize(
-        "text", ["", "[]", '{"analysis_errors": [{"file": "x.py"}]}']
+        "text",
+        [
+            "",
+            "[]",
+            '{"analysis_errors": [{"file": "x.py"}]}',
+            '{"unused_count": 1}',
+            '{"unused_functions": null}',
+            '{"unused_functions": ["f"]}',
+        ],
     )
     def test_unusable_reports_fail(self, text: str) -> None:
         """No report, the wrong shape and an incomplete analysis all fail."""

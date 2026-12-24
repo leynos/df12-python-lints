@@ -11,16 +11,14 @@ guessed from prose.
 from __future__ import annotations
 
 import logging
-import pathlib
-import tempfile
 import tomllib
 import typing as typ
 
 from df12_python_lints._errors import ToolConfigError, describe
 from df12_python_lints._log import failure
-from df12_python_lints._manifest import edit_manifest, load_tomlkit
+from df12_python_lints._manifest import edit_manifest
 
-from . import prune, removal, report
+from . import prune, removal, trial
 from .allow import record_whitelist_entry
 from .backend import build_command, classify, scan_environment, verify_backend
 from .config import validate_native
@@ -206,7 +204,7 @@ def run_prune(context: SkylosContext, *, write: bool, streams: Streams) -> int:
         verify_backend(settings, context.probe)
         names, unjudged = prune.collect(tomllib.loads(text)["tool"]["skylos"])
         stale = prune.find_stale(
-            names, lambda removed: _scan_without(context, settings, text, removed)
+            names, lambda removed: trial.scan_without(context, settings, text, removed)
         )
         if stale and write:
             _write_pruned(context, text, stale)
@@ -214,12 +212,17 @@ def run_prune(context: SkylosContext, *, write: bool, streams: Streams) -> int:
         failure("prune", error)
         print(describe(error), file=streams.err)
         return EXIT_ERROR
+    _report_unjudged(unjudged, streams)
+    return _report_stale(stale, write=write, streams=streams)
+
+
+def _report_unjudged(unjudged: cabc.Iterable[int], streams: Streams) -> None:
+    """Name the rules that were left alone because they name no symbol."""
     for index in unjudged:
         print(
             f"not judged: {prune.ENTRY_POINTS}[{index}] names no symbol",
             file=streams.err,
         )
-    return _report_stale(stale, write=write, streams=streams)
 
 
 def _report_stale(
@@ -237,35 +240,6 @@ def _report_stale(
         return EXIT_OK
     print(f"stale: {count}; remove with:\n  {PRUNE_HINT}", file=streams.out)
     return EXIT_BLOCKING
-
-
-def _scan_without(
-    context: SkylosContext,
-    settings: ScanSettings,
-    text: str,
-    removed: cabc.Set[prune.Exemption],
-) -> tuple[report.Finding, ...]:
-    """Scan the tree under a temporary manifest that lacks ``removed``."""
-    with tempfile.TemporaryDirectory(prefix="df12-skylos-") as directory:
-        manifest = pathlib.Path(directory, "pyproject.toml")
-        manifest.write_text(
-            _text_without(text, removed) if removed else text, encoding="utf-8"
-        )
-        result = context.runner(
-            build_command(context.probe.executable, manifest, settings, report=True),
-            context.repository,
-            scan_environment(context.environment),
-            context.timeout_seconds,
-        )
-    classify(result)
-    return report.parse_report(result.stdout)
-
-
-def _text_without(text: str, names: cabc.Set[prune.Exemption]) -> str:
-    """Return the manifest's text with ``names`` removed."""
-    document = load_tomlkit("skylos").parse(text)
-    removal.remove(document, names)
-    return document.as_string()
 
 
 def _write_pruned(

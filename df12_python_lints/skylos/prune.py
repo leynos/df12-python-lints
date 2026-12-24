@@ -67,6 +67,11 @@ class Exemption:
 
 
 type Scan = cabc.Callable[[frozenset[Exemption]], tuple[Finding, ...]]
+"""Scan the tree without the given names and return what is then reported.
+
+A scan that cannot be completed raises ``ToolExecutionError``. An empty result
+always means a finished scan with no findings.
+"""
 
 
 def collect(
@@ -123,6 +128,8 @@ def find_stale(names: frozenset[Exemption], scan: Scan) -> frozenset[Exemption]:
     ------
     ToolConfigError
         If the gate already has findings, so there is no clean state to keep.
+    ToolExecutionError
+        If ``scan`` could not complete; nothing is judged from a partial result.
     """
     if not names:
         return names
