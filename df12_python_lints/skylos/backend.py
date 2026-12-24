@@ -68,7 +68,15 @@ _ISOLATION_FLAGS = ("-P", "-s")
 # `python/pkg/src/pkg/x.py` is named `pkg.x`. Seeds 0, 1, 4, 6, 7 and 8 name it
 # `pkg.src.pkg.x` there instead.
 SCAN_HASH_SEED = "2"
-_BOOTSTRAP = "import sys; from skylos.cli import main; sys.argv[0] = 'skylos'; main()"
+# Native Skylos counts a public method as used when a document names it, and
+# reads the first 2 MB of documentation it meets anywhere in the repository,
+# untracked files such as a uv cache included. The verdict would then depend on
+# more than the code, so the scan is given no documentation to read.
+_BOOTSTRAP = (
+    "import sys; from skylos.deadcode import liveness; "
+    "liveness._read_public_docs = lambda root: ''; "
+    "from skylos.cli import main; sys.argv[0] = 'skylos'; main()"
+)
 # Local-only intent: no cloud upload, no provenance lookup, no grep
 # verification; dead-code analysis only. Nothing here contacts an AI service.
 _CATEGORY_FLAGS = ("--category", "dead_code")

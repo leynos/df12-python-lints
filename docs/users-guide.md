@@ -564,6 +564,12 @@ matched against the names that seed produces. The child cannot use `-I` for
 isolation, because isolated mode ignores `PYTHONHASHSEED`; it uses `-P -s` and
 strips the other `PYTHON*` variables instead.
 
+Native Skylos also treats a public method as used when a document mentions its
+name, and looks for documents in the whole checkout, including ignored folders
+such as `.uv-cache`. The scan reads no documentation, so only code decides the
+verdict. A method kept for callers outside the scanned roots needs a documented
+exception even when a guide describes it.
+
 ### Configuration
 
 Native settings, reasons and exceptions stay in `[tool.skylos]`:
