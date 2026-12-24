@@ -21,6 +21,7 @@ from __future__ import annotations
 import collections.abc as cabc
 import dataclasses as dc
 import fnmatch
+import itertools
 import json
 import typing as typ
 
@@ -178,12 +179,17 @@ def parse_report(text: str) -> tuple[Finding, ...]:
     if not isinstance(report, dict) or report.get("analysis_errors"):
         msg = "skylos reported an incomplete analysis; run `df12-skylos check`"
         raise ToolExecutionError(msg)
-    return tuple(
-        frozenset(str(item[key]) for key in _NAME_KEYS if item.get(key))
+    findings = itertools.chain.from_iterable(
+        items
         for category, items in report.items()
-        if category.startswith(_FINDINGS_PREFIX) and isinstance(items, list)
-        for item in items
+        if category.startswith(_FINDINGS_PREFIX)
     )
+    return tuple(_finding(item) for item in findings)
+
+
+def _finding(item: cabc.Mapping[str, object]) -> Finding:
+    """Collect the spellings of one reported symbol's name."""
+    return frozenset(str(item[key]) for key in _NAME_KEYS if item.get(key))
 
 
 def remove(document: tomlkit.TOMLDocument, names: cabc.Set[Exemption]) -> None:
@@ -223,15 +229,20 @@ def _remove_from_rules(skylos: typ.Any, names: cabc.Sequence[Exemption]) -> None
     for name in names:
         by_rule.setdefault(typ.cast("int", name.rule), set()).add(name.pattern)
     for index in sorted(by_rule, reverse=True):
-        key = typ.cast("str", _name_key(rules[index]))
-        kept = [n for n in _as_list(rules[index][key]) if n not in by_rule[index]]
-        if not kept:
+        if _strip_rule(rules[index], by_rule[index]):
             del rules[index]
-            continue
-        for pattern in by_rule[index]:
-            rules[index][key].remove(pattern)
     if not rules:
         del skylos["dead_code"]["entrypoints"]
+
+
+def _strip_rule(rule: typ.Any, patterns: cabc.Set[str]) -> bool:  # ruff: ignore[any-type] - tomlkit container.
+    """Remove names from one rule; return whether it then names nothing."""
+    key = typ.cast("str", _name_key(rule))
+    if patterns >= set(_as_list(rule[key])):
+        return True
+    for pattern in patterns:
+        rule[key].remove(pattern)
+    return False
 
 
 def _name_key(rule: cabc.Mapping[str, object]) -> str | None:
