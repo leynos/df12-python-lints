@@ -1,4 +1,4 @@
-"""The ``check``, ``validate-config`` and ``allow`` operations.
+"""The ``check``, ``validate-config``, ``allow`` and ``prune`` operations.
 
 Each function takes an explicit :class:`~.context.SkylosContext`, writes to the
 streams it is given, and returns the documented exit status: ``0`` for a
@@ -16,7 +16,9 @@ import typing as typ
 
 from df12_python_lints._errors import ToolConfigError, describe
 from df12_python_lints._log import failure
+from df12_python_lints._manifest import edit_manifest
 
+from . import prune, removal, trial
 from .allow import record_whitelist_entry
 from .backend import build_command, classify, scan_environment, verify_backend
 from .config import validate_native
@@ -24,6 +26,8 @@ from .settings import ScanSettings, load_scan_settings
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+
+    import tomlkit
 
     from df12_python_lints._runtime import Streams
 
@@ -34,10 +38,36 @@ EXIT_OK = 0
 EXIT_BLOCKING = 1
 EXIT_ERROR = 2
 ALLOW_HINT = "df12-skylos allow --symbol '<name>' --reason '<why this stays>'"
+PRUNE_HINT = "df12-skylos prune --write"
 
 
-def load_policy(context: SkylosContext) -> tuple[ScanSettings, tuple[str, ...]]:
+def _read_manifest(context: SkylosContext) -> str:
+    """Return the manifest's text.
+
+    Raises
+    ------
+    ToolConfigError
+        If the manifest is unreadable.
+    """
+    try:
+        return context.pyproject.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        msg = f"cannot read {context.pyproject}: {error}"
+        raise ToolConfigError(msg) from error
+
+
+def load_policy(
+    context: SkylosContext, text: str | None = None
+) -> tuple[ScanSettings, tuple[str, ...]]:
     """Read and fully validate the manifest without touching the backend.
+
+    Parameters
+    ----------
+    context : SkylosContext
+        The run context.
+    text : str | None
+        The manifest's text when the caller has already read it, so that one
+        operation never mixes two versions of the file.
 
     Returns
     -------
@@ -50,9 +80,8 @@ def load_policy(context: SkylosContext) -> tuple[ScanSettings, tuple[str, ...]]:
         If the manifest is unreadable or any consumed table is invalid.
     """
     try:
-        with context.pyproject.open("rb") as handle:
-            data = tomllib.load(handle)
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        data = tomllib.loads(_read_manifest(context) if text is None else text)
+    except tomllib.TOMLDecodeError as error:
         msg = f"cannot read {context.pyproject}: {error}"
         raise ToolConfigError(msg) from error
     warnings = validate_native(data)
@@ -157,3 +186,80 @@ def run_allow(
     }
     print(f"{verb[outcome]} documented Skylos exception for {symbol}", file=streams.out)
     return EXIT_OK
+
+
+def run_prune(context: SkylosContext, *, write: bool, streams: Streams) -> int:
+    """List the exceptions that hide nothing, or remove them.
+
+    Returns
+    -------
+    int
+        ``0`` when none is stale, or once ``write`` removed them; ``1`` when
+        stale exceptions are listed; ``2`` for invalid configuration, a gate
+        that already has findings, or a failed analysis.
+    """
+    try:
+        text = _read_manifest(context)
+        settings, _ = load_policy(context, text)
+        verify_backend(settings, context.probe)
+        names, unjudged = prune.collect(tomllib.loads(text)["tool"]["skylos"])
+        stale = prune.find_stale(
+            names, lambda removed: trial.scan_without(context, settings, text, removed)
+        )
+        if stale and write:
+            _write_pruned(context, text, stale)
+    except ToolConfigError as error:
+        failure("prune", error)
+        print(describe(error), file=streams.err)
+        return EXIT_ERROR
+    _report_unjudged(unjudged, streams)
+    return _report_stale(stale, write=write, streams=streams)
+
+
+def _report_unjudged(unjudged: cabc.Iterable[int], streams: Streams) -> None:
+    """Name the rules that were left alone because they name no symbol."""
+    for index in unjudged:
+        print(
+            f"not judged: {prune.ENTRY_POINTS}[{index}] names no symbol",
+            file=streams.err,
+        )
+
+
+def _report_stale(
+    stale: cabc.Set[prune.Exemption], *, write: bool, streams: Streams
+) -> int:
+    """Print the outcome of a prune and return its exit status."""
+    if not stale:
+        print("every Skylos exception judged still hides a finding", file=streams.out)
+        return EXIT_OK
+    for line in sorted(str(name) for name in stale):
+        print(line, file=streams.out)
+    count = f"{len(stale)} exempted name{'s' if len(stale) > 1 else ''}"
+    if write:
+        print(f"removed {count} that hid nothing", file=streams.out)
+        return EXIT_OK
+    print(f"stale: {count}; remove with:\n  {PRUNE_HINT}", file=streams.out)
+    return EXIT_BLOCKING
+
+
+def _write_pruned(
+    context: SkylosContext, text: str, stale: cabc.Set[prune.Exemption]
+) -> None:
+    """Remove ``stale`` from the manifest, unless it changed during the scans.
+
+    Raises
+    ------
+    ToolConfigError
+        If the manifest is no longer the one that was judged.
+    """
+    judged = tomllib.loads(text)
+
+    def edit(document: tomlkit.TOMLDocument) -> bool:
+        """Apply the removal inside the locked transaction."""
+        if document.unwrap() != judged:
+            msg = f"{context.pyproject} changed during the scans; run prune again"
+            raise ToolConfigError(msg)
+        removal.remove(document, stale)
+        return True
+
+    edit_manifest(context.pyproject, edit, extra="skylos")

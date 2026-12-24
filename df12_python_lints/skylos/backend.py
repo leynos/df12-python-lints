@@ -71,16 +71,11 @@ SCAN_HASH_SEED = "2"
 _BOOTSTRAP = "import sys; from skylos.cli import main; sys.argv[0] = 'skylos'; main()"
 # Local-only intent: no cloud upload, no provenance lookup, no grep
 # verification; dead-code analysis only. Nothing here contacts an AI service.
-_SCAN_FLAGS = (
-    "--category",
-    "dead_code",
-    "--gate",
-    "--format",
-    "concise",
-    "--no-upload",
-    "--no-provenance",
-    "--no-grep-verify",
-)
+_CATEGORY_FLAGS = ("--category", "dead_code")
+_LOCAL_FLAGS = ("--no-upload", "--no-provenance", "--no-grep-verify")
+_GATE_FLAGS = ("--gate", "--format", "concise")
+# Without `--gate` the scan reports every finding and exits 0.
+_REPORT_FLAGS = ("--format", "json")
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -179,13 +174,18 @@ def verify_backend(settings: ScanSettings, probe: BackendProbe) -> str:
 
 
 def build_command(
-    executable: str, pyproject: pathlib.Path, settings: ScanSettings
+    executable: str,
+    pyproject: pathlib.Path,
+    settings: ScanSettings,
+    *,
+    report: bool = False,
 ) -> list[str]:
     """Build the single scan argument vector.
 
     The order is the pinned release's: ``--config-file`` precedes the roots
     and every scan option follows them. All roots share one invocation so
-    references across roots are seen.
+    references across roots are seen. ``report`` asks for every finding as
+    JSON instead of a gate verdict.
 
     Examples
     --------
@@ -204,7 +204,9 @@ def build_command(
         "--config-file",
         str(pyproject),
         *settings.roots,
-        *_SCAN_FLAGS,
+        *_CATEGORY_FLAGS,
+        *(_REPORT_FLAGS if report else _GATE_FLAGS),
+        *_LOCAL_FLAGS,
     ]
 
 

@@ -125,7 +125,7 @@ def resolve_manifest(path: pathlib.Path) -> pathlib.Path:
     return target
 
 
-def _load_tomlkit(extra: str) -> typ.Any:  # ruff: ignore[any-type] - optional dependency loaded lazily.
+def load_tomlkit(extra: str) -> typ.Any:  # ruff: ignore[any-type] - optional dependency loaded lazily.
     """Import ``tomlkit`` or fail with the actionable install hint for ``extra``."""
     try:
         import tomlkit
@@ -168,7 +168,7 @@ def edit_manifest(
     ToolExecutionError
         If ``tomlkit`` is not installed or the replacement fails.
     """
-    tomlkit_module = _load_tomlkit(extra)
+    tomlkit_module = load_tomlkit(extra)
     target = resolve_manifest(path)
     with manifest_lock(target):
         try:
