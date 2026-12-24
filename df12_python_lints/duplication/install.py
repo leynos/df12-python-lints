@@ -109,17 +109,10 @@ def install_detector(
         named binary reports another version.
     """
     destination = context.binary_override or context.default_binary
-    if destination.is_file():
-        if _reports(destination, version, context):
-            boundary.output(f"nose {version} already installed at {destination}")
-            return destination
-        _require_replaceable(destination, version, context)
-    target = platform_target(boundary.host)
-    digests = release_digests(version)
-    digest = digests.get(target)
-    if digest is None:
-        msg = f"nose {version} has no checksum-approved release for {target}"
-        raise ToolPlatformError(msg)
+    if _is_already_installed(destination, version, context):
+        boundary.output(f"nose {version} already installed at {destination}")
+        return destination
+    target, digest = _approved_release(version, boundary.host)
     boundary.output(f"Installing nose {version} for {target} into {destination}")
     payload = verified_executable(
         boundary.downloader(release_url(version, target)), expected_sha256=digest
@@ -135,22 +128,43 @@ def install_detector(
     return destination
 
 
-def _require_replaceable(
+def _approved_release(version: str, host: HostPlatform) -> tuple[str, str]:
+    """Return the release target for the host, with its approved digest.
+
+    Raises
+    ------
+    ToolPlatformError
+        If the host has no approved binary.
+    """
+    target = platform_target(host)
+    digest = release_digests(version).get(target)
+    if digest is None:
+        msg = f"nose {version} has no checksum-approved release for {target}"
+        raise ToolPlatformError(msg)
+    return target, digest
+
+
+def _is_already_installed(
     destination: pathlib.Path, version: str, context: RunContext
-) -> None:
-    """Refuse to overwrite a detector that was provisioned elsewhere.
+) -> bool:
+    """Say whether the pinned detector is in place, sparing one we do not own.
 
     Raises
     ------
     ToolExecutionError
-        If the binary lies outside the install location this command owns.
+        If another version is outside the install location this command owns.
     """
+    if not destination.is_file():
+        return False
+    if _reports(destination, version, context):
+        return True
     if destination != context.default_binary:
         msg = (
             f"{destination} does not report 'nose {version}' and was not installed "
             "by this command; replace it, or unset --binary and NOSE_BIN"
         )
         raise ToolExecutionError(msg)
+    return False
 
 
 def _reports(binary: pathlib.Path, version: str, context: RunContext) -> bool:
