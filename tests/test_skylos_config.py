@@ -54,7 +54,7 @@ class TestGate:
 
 
 class TestDocumentedWhitelist:
-    """Documented exceptions need a non-blank reason; names are only advised."""
+    """Documented exceptions and named entries all need a non-blank reason."""
 
     def test_documented_entries_with_reasons_are_valid(self) -> None:
         """A reasoned entry passes."""
@@ -71,12 +71,22 @@ class TestDocumentedWhitelist:
         with pytest.raises(ToolConfigError, match="reason"):
             _validate(text)
 
-    def test_undocumented_names_are_an_advisory_not_an_error(self) -> None:
-        """Existing undocumented names keep working but are flagged."""
-        text = _STRICT + '[tool.skylos.whitelist]\nnames = ["legacy"]\n'
-        warnings = _validate(text)
-        assert len(warnings) == 1, "exactly one advisory"
-        assert "no reason" in warnings[0], "the advisory names the missing reason"
+    def test_a_name_without_a_reason_is_rejected(self) -> None:
+        """The error names the entry to document, and only that one."""
+        text = (
+            _STRICT + '[tool.skylos.whitelist]\nnames = ["legacy", "known"]\n'
+            '[tool.skylos.whitelist.documented]\nknown = "Read at runtime."\n'
+        )
+        with pytest.raises(ToolConfigError, match=r"no reason: legacy;"):
+            _validate(text)
+
+    def test_names_that_are_all_documented_are_valid(self) -> None:
+        """The native list may repeat documented entries."""
+        text = (
+            _STRICT + '[tool.skylos.whitelist]\nnames = ["known"]\n'
+            '[tool.skylos.whitelist.documented]\nknown = "Read at runtime."\n'
+        )
+        assert not _validate(text), "no warnings expected"
 
     @pytest.mark.parametrize(
         "text",

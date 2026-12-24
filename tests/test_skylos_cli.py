@@ -106,7 +106,7 @@ class TestCheck:
         """Advisories go to stderr and the clean gate still passes."""
         policy = (
             "[tool.skylos.gate]\nstrict = true\n"
-            '[tool.skylos.whitelist]\nnames = ["x"]\n'
+            '[[tool.skylos.dead_code.entrypoints]]\nname = "x"\nreason = "r"\n'
             '[tool.df12_skylos]\nroots = ["pkg"]\npython = "3.12"\n'
         )
         repo = make_repository(tmp_path, policy=policy)

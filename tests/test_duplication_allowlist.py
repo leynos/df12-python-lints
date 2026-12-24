@@ -119,10 +119,26 @@ class TestKeyValidation:
 
     @pytest.mark.parametrize(
         "key",
-        ["", "  ", "::name", "a.py::", "/abs.py", "../up.py", "a/../b.py", "a\\b.py"],
+        [
+            "",
+            "  ",
+            "::name",
+            "a.py::",
+            "/abs.py",
+            "../up.py",
+            "a/../b.py",
+            "a\\b.py",
+            "*",
+            "**",
+            "**/*",
+            "**/*.py",
+            "./**",
+            "?kg/a.py",
+            "[p]kg/a.py::run",
+        ],
     )
     def test_rejected(self, key: str) -> None:
-        """Empty, escaping and malformed keys fail."""
+        """Empty, escaping, malformed and unanchored keys fail."""
         with pytest.raises(ToolConfigError):
             validate_key(key, context="--member")
 

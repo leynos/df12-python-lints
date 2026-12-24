@@ -94,8 +94,9 @@ def install_detector(
 ) -> pathlib.Path:
     """Install the pinned detector at the context's binary location.
 
-    An already-installed binary that reports the pinned version is reused
-    without any download.
+    An existing binary that reports the pinned version is reused on any
+    platform, without a download. One that the caller named explicitly and that
+    reports another version is not ours to replace, so it is refused.
 
     Raises
     ------
@@ -104,18 +105,21 @@ def install_detector(
     ToolPlatformError
         If the host has no approved binary.
     ToolExecutionError
-        On download, integrity, version or write failure.
+        On download, integrity, version or write failure, or if an explicitly
+        named binary reports another version.
     """
+    destination = context.binary_override or context.default_binary
+    if destination.is_file():
+        if _reports(destination, version, context):
+            boundary.output(f"nose {version} already installed at {destination}")
+            return destination
+        _require_replaceable(destination, version, context)
     target = platform_target(boundary.host)
     digests = release_digests(version)
     digest = digests.get(target)
     if digest is None:
         msg = f"nose {version} has no checksum-approved release for {target}"
         raise ToolPlatformError(msg)
-    destination = context.binary_override or context.default_binary
-    if destination.is_file() and _reports(destination, version, context):
-        boundary.output(f"nose {version} already installed at {destination}")
-        return destination
     boundary.output(f"Installing nose {version} for {target} into {destination}")
     payload = verified_executable(
         boundary.downloader(release_url(version, target)), expected_sha256=digest
@@ -129,6 +133,24 @@ def install_detector(
         raise ToolExecutionError(msg) from error
     boundary.output(f"Verified {destination}: nose {version}")
     return destination
+
+
+def _require_replaceable(
+    destination: pathlib.Path, version: str, context: RunContext
+) -> None:
+    """Refuse to overwrite a detector that was provisioned elsewhere.
+
+    Raises
+    ------
+    ToolExecutionError
+        If the binary lies outside the install location this command owns.
+    """
+    if destination != context.default_binary:
+        msg = (
+            f"{destination} does not report 'nose {version}' and was not installed "
+            "by this command; replace it, or unset --binary and NOSE_BIN"
+        )
+        raise ToolExecutionError(msg)
 
 
 def _reports(binary: pathlib.Path, version: str, context: RunContext) -> bool:

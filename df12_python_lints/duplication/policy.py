@@ -18,6 +18,7 @@ reason so exceptions stay reviewable in version control.
 from __future__ import annotations
 
 import dataclasses as dc
+import pathlib
 import typing as typ
 
 from df12_python_lints import _validate
@@ -30,6 +31,7 @@ if typ.TYPE_CHECKING:
     from .schema import Finding, Location
 
 _MINIMUM_MEMBER_COUNT = 2
+_GLOB_CHARACTERS = frozenset("*?[")
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -76,13 +78,29 @@ def _has_blank_name(separator: str, name: str) -> bool:
     return bool(separator) and not name.strip()
 
 
+def _is_unanchored(path_glob: str) -> bool:
+    """Report whether a glob could match from any top-level directory.
+
+    Examples
+    --------
+    >>> _is_unanchored("**/*.py"), _is_unanchored("./*"), _is_unanchored("pkg/**")
+    (True, True, False)
+    """
+    first = next(iter(pathlib.PurePosixPath(path_glob).parts), "")
+    return not first or not _GLOB_CHARACTERS.isdisjoint(first)
+
+
 def validate_key(key: str, *, context: str) -> str:
     """Validate one allow key and return it unchanged.
+
+    A glob must start at a named directory. One that does not, such as ``**``,
+    would excuse duplication across the whole tree, now and in future.
 
     Raises
     ------
     ToolConfigError
-        If the key is not a well-formed, repository-relative ``path[::name]``.
+        If the key is not a well-formed, repository-relative ``path[::name]``,
+        or its first path segment is a wildcard.
 
     Examples
     --------
@@ -95,6 +113,12 @@ def validate_key(key: str, *, context: str) -> str:
         raise ToolConfigError(msg)
     if _validate.is_escaping_path(path_glob):
         msg = f"{context} must be a repository-relative path key, got {key!r}"
+        raise ToolConfigError(msg)
+    if _is_unanchored(path_glob):
+        msg = (
+            f"{context} must start at a named file or directory, got {key!r}: "
+            "an unanchored glob would excuse duplication across the whole tree"
+        )
         raise ToolConfigError(msg)
     return key
 

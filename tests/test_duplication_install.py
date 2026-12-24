@@ -182,6 +182,75 @@ class TestInstallation:
             install.install_detector(context, version=PINNED, boundary=boundary)
         assert not urls, "nothing may be downloaded"
 
+    def test_an_existing_correct_binary_is_reused_on_any_host(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A host without an approved asset can still supply its own detector."""
+        repo = make_repository(tmp_path / "repo")
+        supplied = tmp_path / "nose"
+        supplied.write_bytes(_SCRIPT)
+        supplied.chmod(0o755)
+        context = context_module.build_context(
+            repository=str(repo), binary=str(supplied), environment={}
+        )
+        boundary = install.InstallBoundary(
+            install.HostPlatform("Windows", "AMD64", ""), output=lambda _m: None
+        )
+        found = install.install_detector(context, version=PINNED, boundary=boundary)
+        assert found == supplied.resolve(), "the supplied detector is used"
+
+    def test_a_supplied_binary_of_another_version_is_preserved(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A detector provisioned elsewhere is reported, never overwritten."""
+        repo = make_repository(tmp_path / "repo")
+        supplied = tmp_path / "nose"
+        other = b"#!/bin/sh\necho 'nose 0.1.0'\n"
+        supplied.write_bytes(other)
+        supplied.chmod(0o755)
+        context = context_module.build_context(
+            repository=str(repo), binary=None, environment={"NOSE_BIN": str(supplied)}
+        )
+        urls: list[str] = []
+        with pytest.raises(ToolExecutionError, match="was not installed by this"):
+            install.install_detector(
+                context, version=PINNED, boundary=self._boundary(_good(), urls, [])
+            )
+        assert supplied.read_bytes() == other, "the file must be untouched"
+        assert not urls, "nothing may be downloaded"
+
+    def test_an_outdated_managed_binary_is_replaced(
+        self, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Bumping the pin still updates the copy this command installed."""
+        archive = _good()
+        context, urls, lines = self._setup(tmp_path, monkeypatch, archive)
+        context.default_binary.parent.mkdir(parents=True)
+        context.default_binary.write_bytes(b"#!/bin/sh\necho 'nose 0.1.0'\n")
+        context.default_binary.chmod(0o755)
+        install.install_detector(
+            context, version=PINNED, boundary=self._boundary(archive, urls, lines)
+        )
+        assert context.default_binary.read_bytes() == _SCRIPT, "the pin is installed"
+
+    def test_a_bare_nose_bin_is_found_on_path(self, tmp_path: pathlib.Path) -> None:
+        """A command name means the one on ``PATH``, else a repository file."""
+        repo = make_repository(tmp_path / "repo")
+        tools = tmp_path / "tools"
+        tools.mkdir()
+        (tools / "nose").write_bytes(_SCRIPT)
+        (tools / "nose").chmod(0o755)
+        for path, expected in (
+            (str(tools), tools / "nose"),
+            ("", repo / "nose"),
+        ):
+            context = context_module.build_context(
+                repository=str(repo),
+                binary=None,
+                environment={"NOSE_BIN": "nose", "PATH": path},
+            )
+            assert context.binary_override == expected.resolve(), path
+
     def test_an_uncreatable_destination_is_a_tool_error(
         self, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
