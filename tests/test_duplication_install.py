@@ -233,8 +233,11 @@ class TestInstallation:
         )
         assert context.default_binary.read_bytes() == _SCRIPT, "the pin is installed"
 
-    def test_a_bare_nose_bin_is_found_on_path(self, tmp_path: pathlib.Path) -> None:
+    def test_a_bare_nose_bin_is_found_on_path(
+        self, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """A command name means the one on ``PATH``, else a repository file."""
+        monkeypatch.chdir(tmp_path)
         repo = make_repository(tmp_path / "repo")
         tools = tmp_path / "tools"
         tools.mkdir()
@@ -242,6 +245,7 @@ class TestInstallation:
         (tools / "nose").chmod(0o755)
         for path, expected in (
             (str(tools), tools / "nose"),
+            ("tools", tools / "nose"),
             ("", repo / "nose"),
         ):
             context = context_module.build_context(

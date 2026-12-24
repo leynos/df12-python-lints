@@ -87,7 +87,9 @@ def _binary_from(environment: cabc.Mapping[str, str]) -> str | None:
         return None
     if pathlib.PurePath(named).name != named:
         return named
-    return shutil.which(named, path=environment.get("PATH", "")) or named
+    found = shutil.which(named, path=environment.get("PATH", ""))
+    # A relative PATH entry is relative to the invocation directory.
+    return named if found is None else str(pathlib.Path(found).absolute())
 
 
 def build_context(
