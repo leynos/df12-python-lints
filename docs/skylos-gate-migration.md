@@ -56,7 +56,9 @@ skylos-allow: ## Record one documented exception (SYMBOL=name REASON=text)
 The `skylos` extra carries the one Skylos pin, so no Make copy of the version
 remains. The extras form needs the vendored `uv_gate` 0.2.1 (merged in
 shared-actions) and a full 40-digit commit; quote the `--from` value. CI calls
-the same `make skylos` target.
+the same `make skylos` target. Do not also add the shared-actions `df12-skylos`
+step: it pins its own version, so the two runs can disagree. That action is for
+repositories without the Make target.
 
 ## Deletion checklist
 

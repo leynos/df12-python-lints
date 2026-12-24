@@ -53,7 +53,9 @@ duplication-allow: ## Record one reasoned exception
 
 CI calls the same `make duplication` target, and caches `.tools/nose` keyed on
 `[tool.nose].version`. A pinned Git source needs a full commit SHA until a
-release exists.
+release exists. Do not also add the shared-actions `df12-duplication` step: it
+pins its own version, so the two runs can disagree. That action is for
+repositories without the Make target.
 
 ## Deletion checklist
 
