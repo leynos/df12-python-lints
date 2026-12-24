@@ -6,6 +6,9 @@ Accepted. The nose duplication gate ships as the `df12-duplication` console
 command with a pure policy core, an explicit run context, one shared manifest
 transaction and a digest-verified, binary-only installer.
 
+Amended by [ADR-0005](adr-0005-gates-refuse-unsafe-configuration.md)
+(2026-12-24).
+
 ## Date
 
 2026-10-11.
@@ -107,3 +110,10 @@ silent by default and enabled by `--verbose`.
 - Native Windows is not supported for authoring.
 - A new nose release needs a reviewed digest entry and a test run against the
   real binary.
+
+## Amendments
+
+- 2026-12-24, [ADR 005](adr-0005-gates-refuse-unsafe-configuration.md): allow
+  keys may not start with a wildcard, and `install` reuses a supplied binary of
+  the pinned version but never replaces one. This record required every
+  installed binary to come from a verified archive, and did not limit the keys.

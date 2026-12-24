@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses as dc
 import pathlib
+import shutil
 import typing as typ
 
 from df12_python_lints._runtime import (
@@ -79,6 +80,18 @@ class ContextOptions:
     runner: CommandRunner = run_command
 
 
+def _binary_from(environment: cabc.Mapping[str, str]) -> str | None:
+    """Return the detector ``NOSE_BIN`` names, resolving a bare command name."""
+    named = environment.get("NOSE_BIN")
+    if not named:
+        return None
+    if pathlib.PurePath(named).name != named:
+        return named
+    found = shutil.which(named, path=environment.get("PATH", ""))
+    # A relative PATH entry is relative to the invocation directory.
+    return named if found is None else str(pathlib.Path(found).absolute())
+
+
 def build_context(
     *,
     repository: str | None,
@@ -94,7 +107,8 @@ def build_context(
         ``--repository`` value; the invocation directory when ``None``.
     binary : str | None
         ``--binary`` value, else ``NOSE_BIN`` from ``environment``; relative
-        paths resolve against the repository, not the invocation directory.
+        paths resolve against the repository, not the invocation directory. A
+        bare ``NOSE_BIN`` command name is looked up on ``PATH`` first.
     environment : collections.abc.Mapping[str, str]
         Process environment, copied into the context.
     options : ContextOptions
@@ -106,7 +120,7 @@ def build_context(
         If the repository directory or its ``pyproject.toml`` is missing.
     """
     resolved = resolve_repository(repository)
-    override = binary or environment.get("NOSE_BIN") or None
+    override = binary or _binary_from(environment)
     return RunContext(
         repository=resolved,
         environment=dict(environment),

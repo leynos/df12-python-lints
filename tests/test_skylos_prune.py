@@ -32,6 +32,8 @@ names = ["plain_live", "plain_dead"]
 [tool.skylos.whitelist.documented]
 noted_live = "Now called."
 noted_dead = "Still needed."
+plain_live = "Both."
+plain_dead = "Both."
 
 # Why this rule exists.
 [[tool.skylos.dead_code.entrypoints]]
@@ -188,7 +190,7 @@ class TestWrite:
         skylos = tomllib.loads(text)["tool"]["skylos"]
         assert skylos["whitelist"] == {
             "names": ["plain_dead"],
-            "documented": {"noted_dead": "Still needed."},
+            "documented": {"noted_dead": "Still needed.", "plain_dead": "Both."},
         }, skylos
         rules = skylos["dead_code"]["entrypoints"]
         assert [r.get("full_name") for r in rules] == [["pkg.core.A.dead"], None], rules

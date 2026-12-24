@@ -15,8 +15,9 @@ documentation set.
 - [Version 0.2.0 migration guide](migration-0.2.0.md) explains the new
   dataclass-slots rule, the reassigned message identifiers, and the required
   pylint configuration changes.
-- [Version 0.5.0 migration guide](migration-0.5.0.md) explains why
-  `df12-skylos check` can report new findings, and the new `prune` command.
+- [Version 0.5.0 migration guide](migration-0.5.0.md) lists the settings that
+  are now refused, why `df12-skylos check` can report new findings, the changes
+  to installing nose, and the new `prune` command.
 - [Version 0.4.0 migration guide](migration-0.4.0.md) lists the two new console
   commands, the optional extras and the behaviour to know about.
 - [Version 0.3.0 migration guide](migration-0.3.0.md) explains the expanded
@@ -33,6 +34,8 @@ documentation set.
   `df12-skylos` command.
 - [ADR 004](adrs/adr-0004-documentation-is-not-evidence-of-use.md) records why
   the Skylos scan reads no documentation.
+- [ADR 005](adrs/adr-0005-gates-refuse-unsafe-configuration.md) records which
+  exceptions both gates refuse, and which nose binaries `install` may replace.
 - [Skylos gate migration guide](skylos-gate-migration.md) explains how to move
   a Skylos Makefile target and its copied contract suites onto the installed
   `df12-skylos` command, with a deletion checklist.

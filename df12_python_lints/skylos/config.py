@@ -53,7 +53,7 @@ def validate_native(data: cabc.Mapping[str, object]) -> tuple[str, ...]:
     -------
     tuple[str, ...]
         Advisory warnings for constructs that are valid natively but weaken
-        review, such as undocumented whitelist names. Warnings never fail.
+        review, such as an entry-point rule without a type. Warnings never fail.
 
     Raises
     ------
@@ -65,10 +65,8 @@ def validate_native(data: cabc.Mapping[str, object]) -> tuple[str, ...]:
     _validate_gate(skylos.get("gate"))
     if "exclude" in skylos:
         _validate.require_string_tuple(skylos["exclude"], context="tool.skylos.exclude")
-    return (
-        *_validate_whitelist(skylos.get("whitelist")),
-        *_validate_entry_points(skylos.get("dead_code")),
-    )
+    _validate_whitelist(skylos.get("whitelist"))
+    return _validate_entry_points(skylos.get("dead_code"))
 
 
 def _skylos_table(data: cabc.Mapping[str, object]) -> cabc.Mapping[str, object]:
@@ -91,33 +89,36 @@ def _validate_gate(value: object) -> None:
         raise ToolConfigError(msg)
 
 
-def _validate_whitelist(value: object) -> tuple[str, ...]:
-    """Validate the whitelist tables; return advisory warnings."""
+def _validate_whitelist(value: object) -> None:
+    """Validate the whitelist tables, which must give a reason for every name."""
     if value is None:
-        return ()
+        return
     whitelist = _validate.require_table(value, context="tool.skylos.whitelist")
-    _check_documented(whitelist.get("documented", {}))
-    return _names_warnings(whitelist.get("names", []))
+    documented = _check_documented(whitelist.get("documented", {}))
+    _check_names(whitelist.get("names", []), documented)
 
 
-def _names_warnings(names: object) -> tuple[str, ...]:
-    """Validate the undocumented ``names`` list and advise against using it."""
+def _check_names(names: object, documented: cabc.Container[str]) -> None:
+    """Require every entry of the native ``names`` list to have a reason."""
     if not _validate.is_sequence(names):
         msg = "tool.skylos.whitelist.names must be an array of strings"
         raise ToolConfigError(msg)
-    for index, name in enumerate(names):
+    checked = [
         _validate.require_string(name, context=f"tool.skylos.whitelist.names[{index}]")
-    if not names:
-        return ()
-    advice = (
-        f"tool.skylos.whitelist.names holds {len(names)} entries with no reason; "
-        "prefer documented entries"
-    )
-    return (advice,)
+        for index, name in enumerate(names)
+    ]
+    unexplained = [name for name in checked if name not in documented]
+    if unexplained:
+        msg = (
+            f"tool.skylos.whitelist.names holds entries with no reason: "
+            f"{', '.join(unexplained)}; record each one in "
+            "tool.skylos.whitelist.documented"
+        )
+        raise ToolConfigError(msg)
 
 
-def _check_documented(value: object) -> None:
-    """Require every documented whitelist entry to carry a non-blank reason."""
+def _check_documented(value: object) -> cabc.Mapping[str, object]:
+    """Require a non-blank reason for every documented entry; return the table."""
     documented = _validate.require_table(
         value, context="tool.skylos.whitelist.documented"
     )
@@ -126,6 +127,7 @@ def _check_documented(value: object) -> None:
         _validate.require_string(
             reason, context=f"tool.skylos.whitelist.documented[{symbol!r}] reason"
         )
+    return documented
 
 
 def _validate_entry_points(value: object) -> tuple[str, ...]:

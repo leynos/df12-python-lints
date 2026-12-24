@@ -426,11 +426,17 @@ more, and always records a reason. A key is a repository-relative path glob,
 optionally followed by `::name` to require nose's unit name. Globs follow
 `PurePosixPath.full_match`: `*` stays within one path segment and `**` spans
 segments. A `::name` key never matches a fragment that nose reports without a
-name.
+name. A key must start at a named file or directory: `src/**` is accepted, while
+`**`, `*` and `**/*.py` are rejected, because they would excuse duplication
+across the whole tree.
 
 One entry must cover **every** location of a family. Several partial entries
 are never combined, so a third, unlisted copy makes the family block again.
 Keys carry no line numbers, so moving code does not invalidate an entry.
+
+`allow` needs a family that the detector currently reports, so it cannot edit
+the reason of an entry that matches nothing. Edit that entry by hand, or remove
+it.
 
 `allow` accepts one or many `--member` values (the legacy `--first` and repeated
 `--second` options still work), rejects a blank reason or malformed key before
@@ -462,15 +468,18 @@ lock. `check` has no such requirement.
 
 `check` never downloads anything. It looks for the binary at `--binary`, else
 `$NOSE_BIN`, else `.tools/nose/nose` in the repository, else `nose` on `PATH`,
-and requires it to report exactly `nose <version>`.
+and requires it to report exactly `nose <version>`. A `NOSE_BIN` that is only a
+command name, such as `nose`, is looked up on `PATH` before the repository.
 
 `install` fetches the release archive named by `[tool.nose].version` from
 `github.com/corca-ai/nose`, verifies its SHA-256 against the digest table
 shipped in the package, proves the executable reports the pinned version from a
-scratch directory, and only then moves it into place atomically. It refuses
-unsupported platforms (Linux with glibc and macOS, on x86-64 or AArch64), never
-compiles anything and never runs an installer script. A version without
-approved digests is rejected.
+scratch directory, and only then moves it into place atomically. A binary that
+already reports the pinned version is kept, on any platform. One named by
+`--binary` or `$NOSE_BIN` that reports another version is never overwritten:
+`install` says so and exits `2`. It refuses unsupported platforms (Linux with
+glibc and macOS, on x86-64 or AArch64), never compiles anything and never runs
+an installer script. A version without approved digests is rejected.
 
 ### Native nose configuration cannot add a second policy
 
@@ -609,6 +618,7 @@ editing files, and `check` runs the same validation first. It fails closed
 where Skylos silently drops input:
 
 - the gate must be strict;
+- every name in `whitelist.names` must have a reason in `whitelist.documented`;
 - every documented whitelist reason and every runtime entry-point `reason` must
   be a non-blank string;
 - an entry-point rule must select something (`name`, `full_name`, a decorator, a

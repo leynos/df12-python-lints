@@ -26,6 +26,8 @@ if typ.TYPE_CHECKING:
 
     from .context import RunContext
 
+type InstalledState = typ.Literal["matches", "differs", "absent"]
+
 _OPERATING_SYSTEMS = {"Linux": "unknown-linux-gnu", "Darwin": "apple-darwin"}
 _ARCHITECTURES = {
     "x86_64": "x86_64",
@@ -94,8 +96,9 @@ def install_detector(
 ) -> pathlib.Path:
     """Install the pinned detector at the context's binary location.
 
-    An already-installed binary that reports the pinned version is reused
-    without any download.
+    An existing binary that reports the pinned version is reused on any
+    platform, without a download. One that the caller named explicitly and that
+    reports another version is not ours to replace, so it is refused.
 
     Raises
     ------
@@ -104,18 +107,41 @@ def install_detector(
     ToolPlatformError
         If the host has no approved binary.
     ToolExecutionError
-        On download, integrity, version or write failure.
+        On download, integrity, version or write failure, or if an explicitly
+        named binary reports another version or cannot be run.
     """
-    target = platform_target(boundary.host)
-    digests = release_digests(version)
-    digest = digests.get(target)
-    if digest is None:
-        msg = f"nose {version} has no checksum-approved release for {target}"
-        raise ToolPlatformError(msg)
     destination = context.binary_override or context.default_binary
-    if destination.is_file() and _reports(destination, version, context):
+    release_digests(version)  # An unapproved pin is refused before any reuse.
+    is_managed = destination == context.default_binary
+    probe = _managed_state if is_managed else _installed_state
+    state = probe(destination, version, context)
+    if state == "matches":
         boundary.output(f"nose {version} already installed at {destination}")
         return destination
+    if state == "differs" and not is_managed:
+        msg = (
+            f"{destination} does not report 'nose {version}' and was not installed "
+            "by this command; replace it, or unset --binary and NOSE_BIN"
+        )
+        raise ToolExecutionError(msg)
+    _install_release(destination, version, context, boundary)
+    return destination
+
+
+def _install_release(
+    destination: pathlib.Path,
+    version: str,
+    context: RunContext,
+    boundary: InstallBoundary,
+) -> None:
+    """Download, verify and prove the approved release, then move it into place.
+
+    Raises
+    ------
+    ToolExecutionError
+        If the destination cannot be written.
+    """
+    target, digest = _approved_release(version, boundary.host)
     boundary.output(f"Installing nose {version} for {target} into {destination}")
     payload = verified_executable(
         boundary.downloader(release_url(version, target)), expected_sha256=digest
@@ -128,20 +154,63 @@ def install_detector(
         msg = f"cannot install nose at {destination}: {error}"
         raise ToolExecutionError(msg) from error
     boundary.output(f"Verified {destination}: nose {version}")
-    return destination
+
+
+def _managed_state(
+    destination: pathlib.Path, version: str, context: RunContext
+) -> InstalledState:
+    """Compare this command's own copy, treating a broken one as outdated."""
+    try:
+        return _installed_state(destination, version, context)
+    except ToolExecutionError:
+        return "differs"
+
+
+def _approved_release(version: str, host: HostPlatform) -> tuple[str, str]:
+    """Return the release target for the host, with its approved digest.
+
+    Raises
+    ------
+    ToolPlatformError
+        If the host has no approved binary.
+    """
+    target = platform_target(host)
+    digest = release_digests(version).get(target)
+    if digest is None:
+        msg = f"nose {version} has no checksum-approved release for {target}"
+        raise ToolPlatformError(msg)
+    return target, digest
+
+
+def _installed_state(
+    destination: pathlib.Path, version: str, context: RunContext
+) -> InstalledState:
+    """Compare what is at ``destination`` with the pinned version.
+
+    Raises
+    ------
+    ToolExecutionError
+        If a file is there but cannot be run.
+    """
+    if not destination.is_file():
+        return "absent"
+    return "matches" if _reports(destination, version, context) else "differs"
 
 
 def _reports(binary: pathlib.Path, version: str, context: RunContext) -> bool:
-    """Report whether ``binary`` runs and reports exactly ``nose <version>``."""
-    try:
-        result = context.runner(
-            [str(binary), "--version"],
-            context.repository,
-            context.environment,
-            context.timeout_seconds,
-        )
-    except ToolExecutionError:
-        return False
+    """Report whether ``binary`` answers exactly ``nose <version>``.
+
+    Raises
+    ------
+    ToolExecutionError
+        If the program cannot start or exceeds the timeout.
+    """
+    result = context.runner(
+        [str(binary), "--version"],
+        context.repository,
+        context.environment,
+        context.timeout_seconds,
+    )
     return result.returncode == 0 and result.stdout.strip() == f"nose {version}"
 
 

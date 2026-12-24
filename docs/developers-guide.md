@@ -178,18 +178,18 @@ the first *n* matches) are unchanged.
 by nothing else in the package, so the Pylint plugin and `ambrleaks` load none
 of it.
 
-| Module                        | Responsibility                                                                                                                  |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `cli.py`                      | argparse surface and the explicit context construction                                                                          |
-| `context.py`                  | `RunContext`: repository, binary override and timeout (the subprocess boundary and repository resolution live in `_runtime.py`) |
-| `settings.py`                 | `[tool.nose]` validation                                                                                                        |
-| `detector.py`                 | binary resolution, argument vector, containment arguments and report adaptation; writes nothing                                 |
-| `schema.py`                   | the consumed report fields and findings                                                                                         |
-| `policy.py`                   | the pure domain: allow keys, whole-family matching, partition of findings                                                       |
-| `allowlist.py`                | reading `[[tool.duplication_gate.allow]]` and recording entries                                                                 |
-| `release.py`, `releases.json` | digest table, URL trust and archive verification                                                                                |
-| `install.py`                  | explicit, digest-verified, binary-only provisioning                                                                             |
-| `commands.py`                 | `check`, `allow` and `install`, the exit statuses and the neutral native-configuration files                                    |
+| Module                        | Responsibility                                                                                                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cli.py`                      | argparse surface and the explicit context construction                                                                                                                                            |
+| `context.py`                  | `RunContext`: repository, binary override and timeout. A bare `NOSE_BIN` is looked up on `PATH`, else in the repository (the subprocess boundary and repository resolution live in `_runtime.py`) |
+| `settings.py`                 | `[tool.nose]` validation                                                                                                                                                                          |
+| `detector.py`                 | binary resolution, argument vector, containment arguments and report adaptation; writes nothing                                                                                                   |
+| `schema.py`                   | the consumed report fields and findings                                                                                                                                                           |
+| `policy.py`                   | the pure domain: allow keys (whose first path segment may not be a wildcard), whole-family matching, partition of findings                                                                        |
+| `allowlist.py`                | reading `[[tool.duplication_gate.allow]]` and recording entries                                                                                                                                   |
+| `release.py`, `releases.json` | digest table, URL trust and archive verification                                                                                                                                                  |
+| `install.py`                  | explicit, digest-verified, binary-only provisioning: refuse an unapproved pin, reuse a binary that reports it, refuse a supplied one that does not, else download                                 |
+| `commands.py`                 | `check`, `allow` and `install`, the exit statuses and the neutral native-configuration files                                                                                                      |
 
 Shared primitives live beside the package root so the Skylos command can reuse
 them: `_manifest.py` (the comment-preserving edit transaction and its single
@@ -232,19 +232,19 @@ and the duplication-specific lock.
 `df12_python_lints/skylos/` implements `df12-skylos`. Skylos itself stays the
 authority; the package validates, invokes and adapts.
 
-| Module        | Responsibility                                                              |
-| ------------- | --------------------------------------------------------------------------- |
-| `cli.py`      | argparse surface and the explicit context construction                      |
-| `context.py`  | `SkylosContext`: repository, environment, probe, subprocess boundary        |
-| `settings.py` | the wrapper table `[tool.df12_skylos]` (roots and minimum interpreter)      |
-| `config.py`   | fail-closed validation of the consumed `[tool.skylos]` schema               |
-| `backend.py`  | the pin, runtime verification, the scan argument vector and outcome mapping |
-| `allow.py`    | documented-whitelist authoring through the shared manifest transaction      |
-| `prune.py`    | which exempted names hide nothing, decided by comparing scans               |
-| `report.py`   | parsing of the native JSON report into the names it lists                   |
-| `trial.py`    | a scan of the tree under a temporary manifest                               |
-| `removal.py`  | comment-preserving removal of exempted names from the manifest              |
-| `commands.py` | `check`, `validate-config`, `allow` and `prune`, and the exit statuses      |
+| Module        | Responsibility                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
+| `cli.py`      | argparse surface and the explicit context construction                                                     |
+| `context.py`  | `SkylosContext`: repository, environment, probe, subprocess boundary                                       |
+| `settings.py` | the wrapper table `[tool.df12_skylos]` (roots and minimum interpreter)                                     |
+| `config.py`   | fail-closed validation of the consumed `[tool.skylos]` schema; a whitelist name with no reason is an error |
+| `backend.py`  | the pin, runtime verification, the scan argument vector and outcome mapping                                |
+| `allow.py`    | documented-whitelist authoring through the shared manifest transaction                                     |
+| `prune.py`    | which exempted names hide nothing, decided by comparing scans                                              |
+| `report.py`   | parsing of the native JSON report into the names it lists                                                  |
+| `trial.py`    | a scan of the tree under a temporary manifest                                                              |
+| `removal.py`  | comment-preserving removal of exempted names from the manifest                                             |
+| `commands.py` | `check`, `validate-config`, `allow` and `prune`, and the exit statuses                                     |
 
 The design decisions are recorded in
 [ADR 003](adrs/adr-0003-df12-skylos-command.md).

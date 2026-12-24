@@ -7,6 +7,8 @@ import typing as typ
 
 import pytest
 from duplication_support import dedent, make_repository
+from hypothesis import given
+from hypothesis import strategies as st
 
 from df12_python_lints._errors import ToolConfigError
 from df12_python_lints.duplication.allowlist import (
@@ -119,10 +121,26 @@ class TestKeyValidation:
 
     @pytest.mark.parametrize(
         "key",
-        ["", "  ", "::name", "a.py::", "/abs.py", "../up.py", "a/../b.py", "a\\b.py"],
+        [
+            "",
+            "  ",
+            "::name",
+            "a.py::",
+            "/abs.py",
+            "../up.py",
+            "a/../b.py",
+            "a\\b.py",
+            "*",
+            "**",
+            "**/*",
+            "**/*.py",
+            "./**",
+            "?kg/a.py",
+            "[p]kg/a.py::run",
+        ],
     )
     def test_rejected(self, key: str) -> None:
-        """Empty, escaping and malformed keys fail."""
+        """Empty, escaping, malformed and unanchored keys fail."""
         with pytest.raises(ToolConfigError):
             validate_key(key, context="--member")
 
@@ -134,6 +152,32 @@ class TestKeyValidation:
         assert validate_key(key, context="--member") == key, (
             "expected: validate_key(key, context='--member') == key"
         )
+
+
+_LITERAL = st.text(alphabet="abz_-0", min_size=1, max_size=6)
+_TAIL = st.lists(st.text(alphabet="ab*?[]_", min_size=1, max_size=5), max_size=3)
+
+
+@given(first=_LITERAL, tail=_TAIL)
+def test_any_key_under_a_named_segment_is_accepted(first: str, tail: list[str]) -> None:
+    """Wildcards are free to appear anywhere below the first segment."""
+    key = "/".join([first, *tail])
+    assert validate_key(key, context="--member") == key
+
+
+@given(
+    before=st.text(alphabet="ab", max_size=3),
+    wildcard=st.sampled_from("*?["),
+    after=st.text(alphabet="ab*?[]", max_size=3),
+    tail=_TAIL,
+)
+def test_any_wildcard_in_the_first_segment_is_refused(
+    before: str, wildcard: str, after: str, tail: list[str]
+) -> None:
+    """The first segment must name one file or directory."""
+    key = "/".join([f"{before}{wildcard}{after}", *tail])
+    with pytest.raises(ToolConfigError, match="named file or directory"):
+        validate_key(key, context="--member")
 
 
 class TestLoading:
@@ -175,6 +219,11 @@ class TestLoading:
             ('members = ["a.py", 3]\nreason = "r"', "two or more"),
             ('unit = 3\nreason = "r"', "unit must be"),
             ('unit = "../x"\nreason = "r"', "repository-relative"),
+            ('unit = "**"\nreason = "r"', "named file or directory"),
+            ('unit = "**/*.py"\nreason = "r"', "named file or directory"),
+            ('unit = "*"\nreason = "r"', "named file or directory"),
+            ('members = ["**", "a.py"]\nreason = "r"', "named file or directory"),
+            ('members = ["a.py", "*.py"]\nreason = "r"', "named file or directory"),
         ],
     )
     def test_invalid_entries_are_rejected(
@@ -183,6 +232,14 @@ class TestLoading:
         """Each malformed entry names what is wrong."""
         with pytest.raises(ToolConfigError, match=fragment):
             self._load(tmp_path, f"[[tool.duplication_gate.allow]]\n{body}\n")
+
+    def test_an_anchored_glob_loads_unchanged(self, tmp_path: pathlib.Path) -> None:
+        """A glob under a named directory is a legitimate key."""
+        (entry,) = self._load(
+            tmp_path,
+            '[[tool.duplication_gate.allow]]\nunit = "src/**"\nreason = "r"\n',
+        )
+        assert entry.keys == ("src/**",)
 
     def test_allow_must_be_an_array(self, tmp_path: pathlib.Path) -> None:
         """A table where an array belongs is rejected."""

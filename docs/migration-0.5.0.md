@@ -1,6 +1,7 @@
 # Migrating to version 0.5.0
 
-Version 0.5.0 makes the `df12-skylos` verdict depend on code alone, and adds
+Version 0.5.0 makes the `df12-skylos` verdict depend on code alone, stops both
+gates from accepting settings that weakened them silently, and adds
 `df12-skylos prune`. The Pylint messages are unchanged.
 
 ## Behaviour that can fail a passing gate
@@ -12,6 +13,29 @@ fail. A repository can see new findings when it upgrades. For each one, remove
 the dead code, or record a documented exception if something outside the
 scanned roots calls it. See
 [Reproducible results](users-guide.md#reproducible-results).
+
+## Settings that are now refused
+
+Each of these makes the command exit `2` until the configuration is corrected.
+
+- **Unanchored duplication keys.** A key in `[[tool.duplication_gate.allow]]`
+  must start at a named file or directory. One whose first path segment is a
+  wildcard, such as `**`, would excuse duplication across the whole tree, now
+  and in future. `allow` also refuses a key that covers no family in the
+  current report.
+- **Skylos whitelist names without a reason.** Every entry in
+  `tool.skylos.whitelist.names` needs a matching entry in
+  `[tool.skylos.whitelist.documented]`. The documented entry is enough by
+  itself, so the usual correction is to move the name there and say why it
+  stays.
+
+## Installing nose
+
+- `df12-duplication install` keeps a binary that is already the pinned version,
+  on any host. It replaces a wrong version only at its own default install
+  location. A wrong version supplied from elsewhere, through `--binary` or
+  `NOSE_BIN`, is left alone and the command fails.
+- `NOSE_BIN` may be a bare command name, which is looked up on `PATH`.
 
 ## New command
 
