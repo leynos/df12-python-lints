@@ -18,9 +18,9 @@ import typing as typ
 
 from df12_python_lints._errors import ToolConfigError, describe
 from df12_python_lints._log import failure
-from df12_python_lints._manifest import edit_manifest
+from df12_python_lints._manifest import edit_manifest, load_tomlkit
 
-from . import prune
+from . import prune, removal, report
 from .allow import record_whitelist_entry
 from .backend import build_command, classify, scan_environment, verify_backend
 from .config import validate_native
@@ -43,8 +43,33 @@ ALLOW_HINT = "df12-skylos allow --symbol '<name>' --reason '<why this stays>'"
 PRUNE_HINT = "df12-skylos prune --write"
 
 
-def load_policy(context: SkylosContext) -> tuple[ScanSettings, tuple[str, ...]]:
+def _read_manifest(context: SkylosContext) -> str:
+    """Return the manifest's text.
+
+    Raises
+    ------
+    ToolConfigError
+        If the manifest is unreadable.
+    """
+    try:
+        return context.pyproject.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        msg = f"cannot read {context.pyproject}: {error}"
+        raise ToolConfigError(msg) from error
+
+
+def load_policy(
+    context: SkylosContext, text: str | None = None
+) -> tuple[ScanSettings, tuple[str, ...]]:
     """Read and fully validate the manifest without touching the backend.
+
+    Parameters
+    ----------
+    context : SkylosContext
+        The run context.
+    text : str | None
+        The manifest's text when the caller has already read it, so that one
+        operation never mixes two versions of the file.
 
     Returns
     -------
@@ -57,9 +82,8 @@ def load_policy(context: SkylosContext) -> tuple[ScanSettings, tuple[str, ...]]:
         If the manifest is unreadable or any consumed table is invalid.
     """
     try:
-        with context.pyproject.open("rb") as handle:
-            data = tomllib.load(handle)
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        data = tomllib.loads(_read_manifest(context) if text is None else text)
+    except tomllib.TOMLDecodeError as error:
         msg = f"cannot read {context.pyproject}: {error}"
         raise ToolConfigError(msg) from error
     warnings = validate_native(data)
@@ -177,9 +201,9 @@ def run_prune(context: SkylosContext, *, write: bool, streams: Streams) -> int:
         that already has findings, or a failed analysis.
     """
     try:
-        settings, _ = load_policy(context)
+        text = _read_manifest(context)
+        settings, _ = load_policy(context, text)
         verify_backend(settings, context.probe)
-        text = context.pyproject.read_text(encoding="utf-8")
         names, unjudged = prune.collect(tomllib.loads(text)["tool"]["skylos"])
         stale = prune.find_stale(
             names, lambda removed: _scan_without(context, settings, text, removed)
@@ -220,13 +244,13 @@ def _scan_without(
     settings: ScanSettings,
     text: str,
     removed: cabc.Set[prune.Exemption],
-) -> tuple[prune.Finding, ...]:
+) -> tuple[report.Finding, ...]:
     """Scan the tree under a temporary manifest that lacks ``removed``."""
     with tempfile.TemporaryDirectory(prefix="df12-skylos-") as directory:
         manifest = pathlib.Path(directory, "pyproject.toml")
-        manifest.write_text(text, encoding="utf-8")
-        if removed:
-            _remove_names(manifest, removed)
+        manifest.write_text(
+            _text_without(text, removed) if removed else text, encoding="utf-8"
+        )
         result = context.runner(
             build_command(context.probe.executable, manifest, settings, report=True),
             context.repository,
@@ -234,18 +258,14 @@ def _scan_without(
             context.timeout_seconds,
         )
     classify(result)
-    return prune.parse_report(result.stdout)
+    return report.parse_report(result.stdout)
 
 
-def _remove_names(manifest: pathlib.Path, names: cabc.Set[prune.Exemption]) -> None:
-    """Remove ``names`` from one manifest through the shared transaction."""
-
-    def edit(document: tomlkit.TOMLDocument) -> bool:
-        """Apply the removal."""
-        prune.remove(document, names)
-        return True
-
-    edit_manifest(manifest, edit, extra="skylos")
+def _text_without(text: str, names: cabc.Set[prune.Exemption]) -> str:
+    """Return the manifest's text with ``names`` removed."""
+    document = load_tomlkit("skylos").parse(text)
+    removal.remove(document, names)
+    return document.as_string()
 
 
 def _write_pruned(
@@ -265,7 +285,7 @@ def _write_pruned(
         if document.unwrap() != judged:
             msg = f"{context.pyproject} changed during the scans; run prune again"
             raise ToolConfigError(msg)
-        prune.remove(document, stale)
+        removal.remove(document, stale)
         return True
 
     edit_manifest(context.pyproject, edit, extra="skylos")

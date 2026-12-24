@@ -240,7 +240,10 @@ authority; the package validates, invokes and adapts.
 | `config.py`   | fail-closed validation of the consumed `[tool.skylos]` schema               |
 | `backend.py`  | the pin, runtime verification, the scan argument vector and outcome mapping |
 | `allow.py`    | documented-whitelist authoring through the shared manifest transaction      |
-| `commands.py` | `check`, `validate-config` and `allow`, and the exit statuses               |
+| `prune.py`    | which exempted names hide nothing, decided by comparing scans               |
+| `report.py`   | parsing of the native JSON report into the names it lists                   |
+| `removal.py`  | comment-preserving removal of exempted names from the manifest              |
+| `commands.py` | `check`, `validate-config`, `allow` and `prune`, and the exit statuses      |
 
 The design decisions are recorded in
 [ADR 003](adrs/adr-0003-df12-skylos-command.md).

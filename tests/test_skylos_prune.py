@@ -18,7 +18,7 @@ from skylos_support import PIN, POLICY, context_for, make_repository
 
 from df12_python_lints._errors import ToolConfigError, ToolExecutionError
 from df12_python_lints._runtime import CommandResult, Streams
-from df12_python_lints.skylos import backend, cli, commands, prune
+from df12_python_lints.skylos import backend, cli, commands, prune, removal, report
 from df12_python_lints.skylos.prune import Exemption
 
 if typ.TYPE_CHECKING:
@@ -219,17 +219,47 @@ class TestWrite:
         document = tomlkit.parse(
             f"{POLICY}{listed}{other}{rule}[tool.last]\nkept = 2\n"
         )
-        prune.remove(document, {Exemption(0, "f"), Exemption(None, "g")})
+        removal.remove(document, {Exemption(0, "f"), Exemption(None, "g")})
         tool = tomllib.loads(tomlkit.dumps(document))["tool"]
         assert not tool["skylos"].get("dead_code"), tool
         assert tool["skylos"]["whitelist"] == {"documented": {"h": "r"}}, tool
         assert (tool["other"], tool["last"]) == ({"kept": 1}, {"kept": 2}), tool
 
+    def test_rules_split_by_other_tables_are_refused(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """An edit that cannot reach the file fails; it is never reported done."""
+        split = (
+            '[[tool.skylos.dead_code.entrypoints]]\nname = "kept"\nreason = "r"\n'
+            '[tool.skylos.whitelist.documented]\nplain_dead = "r"\n'
+            '[[tool.skylos.dead_code.entrypoints]]\nname = "gone"\nreason = "r"\n'
+        )
+        repo = make_repository(tmp_path, policy=POLICY + split)
+        before = (repo / "pyproject.toml").read_text(encoding="utf-8")
+        scanner = TreeScanner(dead=("pkg.core.plain_dead", "pkg.core.kept"))
+        code, _, err = _prune(repo, scanner, write=True)
+        assert code == 2, "an edit that did not happen must fail"
+        assert "next to each other" in err, err
+        after = (repo / "pyproject.toml").read_text(encoding="utf-8")
+        assert after == before, "a refused edit must not touch the manifest"
+
+    def test_every_copy_of_a_repeated_name_is_removed(self) -> None:
+        """A second copy would go on hiding the symbol."""
+        document = tomlkit.parse(
+            f'{POLICY}[tool.skylos.whitelist]\nnames = ["g", "h", "g"]\n'
+            "[[tool.skylos.dead_code.entrypoints]]\n"
+            'full_name = ["f", "k", "f"]\nreason = "r"\n'
+        )
+        removal.remove(document, {Exemption(0, "f"), Exemption(None, "g")})
+        skylos = document.unwrap()["tool"]["skylos"]
+        assert skylos["whitelist"]["names"] == ["h"], skylos
+        assert skylos["dead_code"]["entrypoints"][0]["full_name"] == ["k"], skylos
+
     def test_emptied_tables_are_removed(self) -> None:
         """No empty rule list or whitelist table is left behind."""
         document = tomlkit.parse(POLICY + _EXCEPTIONS)
         names, _ = prune.collect(document["tool"]["skylos"])
-        prune.remove(document, names)
+        removal.remove(document, names)
         skylos = document.unwrap()["tool"]["skylos"]
         assert not skylos.get("whitelist"), skylos
         assert len(skylos["dead_code"]["entrypoints"]) == 1, skylos
@@ -249,7 +279,7 @@ class TestFindStale:
         names = frozenset(itertools.starmap(Exemption, enumerate(sorted(excepted))))
         hidden = dead & excepted
 
-        def scan(removed: frozenset[Exemption]) -> tuple[prune.Finding, ...]:
+        def scan(removed: frozenset[Exemption]) -> tuple[report.Finding, ...]:
             """Report each hidden name whose exception was removed."""
             gone = {name.pattern for name in removed}
             return tuple(frozenset({name}) for name in sorted(hidden & gone))
@@ -269,7 +299,7 @@ class TestFindStale:
         answers = iter(reports)
         clean: list[frozenset[Exemption]] = []
 
-        def scan(removed: frozenset[Exemption]) -> tuple[prune.Finding, ...]:
+        def scan(removed: frozenset[Exemption]) -> tuple[report.Finding, ...]:
             """Answer from the script, after a clean baseline."""
             found = next(answers, frozenset()) if removed else frozenset()
             if not found:
@@ -289,7 +319,7 @@ class TestParseReport:
     def test_unusable_reports_fail(self, text: str) -> None:
         """No report, the wrong shape and an incomplete analysis all fail."""
         with pytest.raises(ToolExecutionError):
-            prune.parse_report(text)
+            report.parse_report(text)
 
     def test_an_unreadable_gate_is_a_configuration_error(self) -> None:
         """The baseline refusal tells the caller what to do next."""

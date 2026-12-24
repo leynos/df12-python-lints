@@ -639,15 +639,18 @@ df12-skylos prune --write    # remove them from pyproject.toml
 `prune` needs a passing gate. It scans with every named exception removed, and
 takes the names that match no finding as candidates. It then scans without the
 candidates and restores any that turn out to be needed, until that scan is
-clean. Each run therefore takes at least three scans, so run it when the code
-or the Skylos pin changes rather than in every lint.
+clean. That takes one scan when the gate is failing, two when every exception
+is needed, and three or more when some are stale, so run it when the code or
+the Skylos pin changes rather than in every lint.
 
 Names are judged one by one, so a rule that lists several can lose some and
 keep the rest. A rule that selects only by decorator, base class or parent is
 never removed and is reported as not judged. `--write` keeps comments, uses the
 same lock as `allow`, and refuses to edit a manifest that changed during the
-scans. Read the diff before committing it: an entry can hide nothing today and
-still record a decision to keep, such as code delivered ahead of its caller.
+scans. It also needs the entry-point rules to be written next to each other,
+because rules split by other tables cannot be edited safely. Read the diff
+before committing it: an entry can hide nothing today and still record a
+decision to keep, such as code delivered ahead of its caller.
 
 ### The backend pin and the interpreter
 

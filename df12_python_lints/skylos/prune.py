@@ -21,19 +21,14 @@ from __future__ import annotations
 import collections.abc as cabc
 import dataclasses as dc
 import fnmatch
-import itertools
-import json
 import typing as typ
 
-from df12_python_lints._errors import ToolConfigError, ToolExecutionError
+from df12_python_lints._errors import ToolConfigError
 
-if typ.TYPE_CHECKING:
-    import tomlkit
+from .report import Finding
 
 ENTRY_POINTS = "tool.skylos.dead_code.entrypoints"
 WHITELIST = "tool.skylos.whitelist"
-_FINDINGS_PREFIX = "unused_"
-_NAME_KEYS = ("full_name", "name", "simple_name")
 
 
 @dc.dataclass(frozen=True, slots=True, order=True)
@@ -71,7 +66,6 @@ class Exemption:
         return any(fnmatch.fnmatchcase(name, self.pattern) for name in finding)
 
 
-type Finding = frozenset[str]
 type Scan = cabc.Callable[[frozenset[Exemption]], tuple[Finding, ...]]
 
 
@@ -102,11 +96,11 @@ def collect(
     found = {Exemption(None, name) for name in names}
     unjudged: list[int] = []
     for index, rule in enumerate(skylos.get("dead_code", {}).get("entrypoints", ())):
-        key = _name_key(rule)
+        key = name_key(rule)
         if key is None:
             unjudged.append(index)
         else:
-            found.update(Exemption(index, name) for name in _as_list(rule[key]))
+            found.update(Exemption(index, name) for name in as_list(rule[key]))
     return frozenset(found), tuple(unjudged)
 
 
@@ -157,99 +151,11 @@ def _without_needed(
     )
 
 
-def parse_report(text: str) -> tuple[Finding, ...]:
-    """Read the names of every finding in a native JSON report.
-
-    Raises
-    ------
-    ToolExecutionError
-        If the text is not a report, or it records an incomplete analysis.
-
-    Examples
-    --------
-    >>> report = '{"unused_functions": [{"full_name": "a.f", "simple_name": "f"}]}'
-    >>> [sorted(names) for names in parse_report(report)]
-    [['a.f', 'f']]
-    """
-    try:
-        report = json.loads(text)
-    except json.JSONDecodeError as error:
-        msg = f"skylos did not write a JSON report: {error}"
-        raise ToolExecutionError(msg) from error
-    if not isinstance(report, dict) or report.get("analysis_errors"):
-        msg = "skylos reported an incomplete analysis; run `df12-skylos check`"
-        raise ToolExecutionError(msg)
-    findings = itertools.chain.from_iterable(
-        items
-        for category, items in report.items()
-        if category.startswith(_FINDINGS_PREFIX)
-    )
-    return tuple(_finding(item) for item in findings)
-
-
-def _finding(item: cabc.Mapping[str, object]) -> Finding:
-    """Collect the spellings of one reported symbol's name."""
-    return frozenset(str(item[key]) for key in _NAME_KEYS if item.get(key))
-
-
-def remove(document: tomlkit.TOMLDocument, names: cabc.Set[Exemption]) -> None:
-    """Remove ``names`` from a parsed manifest, with any entry left empty."""
-    skylos: typ.Any = document["tool"]["skylos"]
-    _remove_from_whitelist(skylos, {n.pattern for n in names if n.rule is None})
-    _remove_from_rules(skylos, [n for n in names if n.rule is not None])
-
-
-def _remove_from_whitelist(skylos: typ.Any, patterns: set[str]) -> None:  # ruff: ignore[any-type] - tomlkit container.
-    """Remove whitelist entries from both native tables."""
-    whitelist = skylos.get("whitelist", {})
-    for table in ("names", "documented"):
-        entries = whitelist.get(table)
-        if entries is None or patterns.isdisjoint(entries):
-            continue
-        for pattern in patterns.intersection(entries):
-            _discard(entries, pattern)
-        if not entries:
-            del whitelist[table]
-
-
-def _discard(entries: typ.Any, pattern: str) -> None:  # ruff: ignore[any-type] - tomlkit container.
-    """Remove one name from an array or a table of reasons."""
-    if isinstance(entries, cabc.MutableMapping):
-        del entries[pattern]
-    else:
-        entries.remove(pattern)
-
-
-def _remove_from_rules(skylos: typ.Any, names: cabc.Sequence[Exemption]) -> None:  # ruff: ignore[any-type] - tomlkit container.
-    """Remove names from their rules, last rule first so that indexes hold."""
-    if not names:
-        return
-    rules = skylos["dead_code"]["entrypoints"]
-    by_rule: dict[int, set[str]] = {}
-    for name in names:
-        by_rule.setdefault(typ.cast("int", name.rule), set()).add(name.pattern)
-    for index in sorted(by_rule, reverse=True):
-        if _strip_rule(rules[index], by_rule[index]):
-            del rules[index]
-    if not rules:
-        del skylos["dead_code"]["entrypoints"]
-
-
-def _strip_rule(rule: typ.Any, patterns: cabc.Set[str]) -> bool:  # ruff: ignore[any-type] - tomlkit container.
-    """Remove names from one rule; return whether it then names nothing."""
-    key = typ.cast("str", _name_key(rule))
-    if patterns >= set(_as_list(rule[key])):
-        return True
-    for pattern in patterns:
-        rule[key].remove(pattern)
-    return False
-
-
-def _name_key(rule: cabc.Mapping[str, object]) -> str | None:
+def name_key(rule: cabc.Mapping[str, object]) -> str | None:
     """Return the selector that names symbols; the qualified one is stricter."""
     return next((key for key in ("full_name", "name") if rule.get(key)), None)
 
 
-def _as_list(value: str | cabc.Iterable[str]) -> list[str]:
+def as_list(value: str | cabc.Iterable[str]) -> list[str]:
     """Return a string-or-array selector as a list."""
     return [value] if isinstance(value, str) else list(value)
