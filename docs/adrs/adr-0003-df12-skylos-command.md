@@ -5,6 +5,9 @@
 Accepted. Native Skylos stays the analysis and gating authority; the package
 validates, invokes and adapts.
 
+Amended by [ADR-0004](adr-0004-documentation-is-not-evidence-of-use.md)
+(2026-12-24).
+
 ## Date
 
 2026-10-11.
@@ -88,14 +91,8 @@ removes them. It is not part of `check`, for three reasons:
 It exits `1` when it lists stale names, so a project can still choose to gate
 on it.
 
-## Addendum, 2026-12-24: documentation is not evidence of use
+## Amendments
 
-Native Skylos counts a public method as used when a document mentions it. It
-reads documents from the whole checkout until it has 2 MB, so a uv cache inside
-the repository changed the verdict: it could supply a mention, or crowd out the
-project's own documents. The scan now reads none.
-
-Reading only tracked documents was rejected. The verdict would be repeatable,
-but a mention does not run the code, and a documentation change could turn the
-gate red. `SKYLOS_DEAD_CODE_LIVENESS=0` was rejected because it also turns off
-the checks that follow protocols, registries and attribute calls.
+- 2026-12-24, [ADR 004](adr-0004-documentation-is-not-evidence-of-use.md): the
+  scan reads no documentation. This record left what Skylos reads to Skylos,
+  apart from the roots.

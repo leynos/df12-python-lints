@@ -570,6 +570,9 @@ such as `.uv-cache`. The scan reads no documentation, so only code decides the
 verdict. A method kept for callers outside the scanned roots needs a documented
 exception even when a guide describes it.
 
+The [version 0.5.0 migration guide](migration-0.5.0.md) says what to do when an
+upgrade reports new findings for this reason.
+
 ### Configuration
 
 Native settings, reasons and exceptions stay in `[tool.skylos]`:

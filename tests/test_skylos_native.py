@@ -167,7 +167,8 @@ class TestVerdicts:
         repo = _repo(tmp_path, files)
         if tracked:
             for command in (["git", "init", "-q"], ["git", "add", folder]):
-                assert run_command(command, repo, os.environ, 30).returncode == 0
+                result = run_command(command, repo, os.environ, 30)
+                assert result.returncode == 0, f"{command}: {result.stderr}"
         code, out, _ = _check(repo)
         assert code == 1, out
         assert "unrelated_dead" in out, out

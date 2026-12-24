@@ -31,6 +31,8 @@ documentation set.
 - [ADR 003](adrs/adr-0003-df12-skylos-command.md) records the adapter,
   isolation, configuration split, pin and authoring decisions of the
   `df12-skylos` command.
+- [ADR 004](adrs/adr-0004-documentation-is-not-evidence-of-use.md) records why
+  the Skylos scan reads no documentation.
 - [Skylos gate migration guide](skylos-gate-migration.md) explains how to move
   a Skylos Makefile target and its copied contract suites onto the installed
   `df12-skylos` command, with a deletion checklist.
