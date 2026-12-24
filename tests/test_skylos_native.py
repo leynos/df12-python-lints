@@ -152,6 +152,27 @@ class TestVerdicts:
         assert "other_dead" in out, "expected: 'other_dead' in out"
         assert "never_called" not in out, "expected: 'never_called' not in out"
 
+    @pytest.mark.parametrize(
+        ("folder", "tracked"),
+        [("docs", True), ("docs", False), (".uv-cache/package", False)],
+    )
+    def test_a_mention_in_a_document_is_not_a_use(
+        self, tmp_path: pathlib.Path, folder: str, *, tracked: bool
+    ) -> None:
+        """Files outside the roots, tracked or not, cannot hide dead code."""
+        files = {
+            "pkg/core.py": _CALLBACK,
+            f"{folder}/guide.md": "Call `Framework.unrelated_dead()`.\n",
+        }
+        repo = _repo(tmp_path, files)
+        if tracked:
+            for command in (["git", "init", "-q"], ["git", "add", folder]):
+                result = run_command(command, repo, os.environ, 30)
+                assert result.returncode == 0, f"{command}: {result.stderr}"
+        code, out, _ = _check(repo)
+        assert code == 1, out
+        assert "unrelated_dead" in out, out
+
     @pytest.mark.parametrize("caller_seed", ["0", "1", "4", "6", "7", "8", "random"])
     def test_nested_source_root_entry_point_ignores_the_callers_seed(
         self, tmp_path: pathlib.Path, caller_seed: str

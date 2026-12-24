@@ -5,6 +5,9 @@
 Accepted. Native Skylos stays the analysis and gating authority; the package
 validates, invokes and adapts.
 
+Amended by [ADR-0004](adr-0004-documentation-is-not-evidence-of-use.md)
+(2026-12-24).
+
 ## Date
 
 2026-10-11.
@@ -87,3 +90,9 @@ removes them. It is not part of `check`, for three reasons:
 
 It exits `1` when it lists stale names, so a project can still choose to gate
 on it.
+
+## Amendments
+
+- 2026-12-24, [ADR 004](adr-0004-documentation-is-not-evidence-of-use.md): the
+  scan reads no documentation. This record left what Skylos reads to Skylos,
+  apart from the roots.
