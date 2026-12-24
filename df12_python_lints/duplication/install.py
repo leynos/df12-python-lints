@@ -113,12 +113,8 @@ def install_detector(
     destination = context.binary_override or context.default_binary
     release_digests(version)  # An unapproved pin is refused before any reuse.
     is_managed = destination == context.default_binary
-    try:
-        state = _installed_state(destination, version, context)
-    except ToolExecutionError:
-        if not is_managed:
-            raise
-        state = "differs"  # A broken managed copy is replaced like an old one.
+    probe = _managed_state if is_managed else _installed_state
+    state = probe(destination, version, context)
     if state == "matches":
         boundary.output(f"nose {version} already installed at {destination}")
         return destination
@@ -128,6 +124,23 @@ def install_detector(
             "by this command; replace it, or unset --binary and NOSE_BIN"
         )
         raise ToolExecutionError(msg)
+    _install_release(destination, version, context, boundary)
+    return destination
+
+
+def _install_release(
+    destination: pathlib.Path,
+    version: str,
+    context: RunContext,
+    boundary: InstallBoundary,
+) -> None:
+    """Download, verify and prove the approved release, then move it into place.
+
+    Raises
+    ------
+    ToolExecutionError
+        If the destination cannot be written.
+    """
     target, digest = _approved_release(version, boundary.host)
     boundary.output(f"Installing nose {version} for {target} into {destination}")
     payload = verified_executable(
@@ -141,7 +154,16 @@ def install_detector(
         msg = f"cannot install nose at {destination}: {error}"
         raise ToolExecutionError(msg) from error
     boundary.output(f"Verified {destination}: nose {version}")
-    return destination
+
+
+def _managed_state(
+    destination: pathlib.Path, version: str, context: RunContext
+) -> InstalledState:
+    """Compare this command's own copy, treating a broken one as outdated."""
+    try:
+        return _installed_state(destination, version, context)
+    except ToolExecutionError:
+        return "differs"
 
 
 def _approved_release(version: str, host: HostPlatform) -> tuple[str, str]:
