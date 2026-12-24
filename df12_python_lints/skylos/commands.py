@@ -1,4 +1,4 @@
-"""The ``check``, ``validate-config`` and ``allow`` operations.
+"""The ``check``, ``validate-config``, ``allow`` and ``prune`` operations.
 
 Each function takes an explicit :class:`~.context.SkylosContext`, writes to the
 streams it is given, and returns the documented exit status: ``0`` for a
@@ -11,12 +11,16 @@ guessed from prose.
 from __future__ import annotations
 
 import logging
+import pathlib
+import tempfile
 import tomllib
 import typing as typ
 
 from df12_python_lints._errors import ToolConfigError, describe
 from df12_python_lints._log import failure
+from df12_python_lints._manifest import edit_manifest
 
+from . import prune
 from .allow import record_whitelist_entry
 from .backend import build_command, classify, scan_environment, verify_backend
 from .config import validate_native
@@ -24,6 +28,8 @@ from .settings import ScanSettings, load_scan_settings
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+
+    import tomlkit
 
     from df12_python_lints._runtime import Streams
 
@@ -34,6 +40,7 @@ EXIT_OK = 0
 EXIT_BLOCKING = 1
 EXIT_ERROR = 2
 ALLOW_HINT = "df12-skylos allow --symbol '<name>' --reason '<why this stays>'"
+PRUNE_HINT = "df12-skylos prune --write"
 
 
 def load_policy(context: SkylosContext) -> tuple[ScanSettings, tuple[str, ...]]:
@@ -157,3 +164,108 @@ def run_allow(
     }
     print(f"{verb[outcome]} documented Skylos exception for {symbol}", file=streams.out)
     return EXIT_OK
+
+
+def run_prune(context: SkylosContext, *, write: bool, streams: Streams) -> int:
+    """List the exceptions that hide nothing, or remove them.
+
+    Returns
+    -------
+    int
+        ``0`` when none is stale, or once ``write`` removed them; ``1`` when
+        stale exceptions are listed; ``2`` for invalid configuration, a gate
+        that already has findings, or a failed analysis.
+    """
+    try:
+        settings, _ = load_policy(context)
+        verify_backend(settings, context.probe)
+        text = context.pyproject.read_text(encoding="utf-8")
+        names, unjudged = prune.collect(tomllib.loads(text)["tool"]["skylos"])
+        stale = prune.find_stale(
+            names, lambda removed: _scan_without(context, settings, text, removed)
+        )
+        if stale and write:
+            _write_pruned(context, text, stale)
+    except ToolConfigError as error:
+        failure("prune", error)
+        print(describe(error), file=streams.err)
+        return EXIT_ERROR
+    for index in unjudged:
+        print(
+            f"not judged: {prune.ENTRY_POINTS}[{index}] names no symbol",
+            file=streams.err,
+        )
+    return _report_stale(stale, write=write, streams=streams)
+
+
+def _report_stale(
+    stale: cabc.Set[prune.Exemption], *, write: bool, streams: Streams
+) -> int:
+    """Print the outcome of a prune and return its exit status."""
+    if not stale:
+        print("every Skylos exception judged still hides a finding", file=streams.out)
+        return EXIT_OK
+    for line in sorted(str(name) for name in stale):
+        print(line, file=streams.out)
+    count = f"{len(stale)} exempted name{'s' if len(stale) > 1 else ''}"
+    if write:
+        print(f"removed {count} that hid nothing", file=streams.out)
+        return EXIT_OK
+    print(f"stale: {count}; remove with:\n  {PRUNE_HINT}", file=streams.out)
+    return EXIT_BLOCKING
+
+
+def _scan_without(
+    context: SkylosContext,
+    settings: ScanSettings,
+    text: str,
+    removed: cabc.Set[prune.Exemption],
+) -> tuple[prune.Finding, ...]:
+    """Scan the tree under a temporary manifest that lacks ``removed``."""
+    with tempfile.TemporaryDirectory(prefix="df12-skylos-") as directory:
+        manifest = pathlib.Path(directory, "pyproject.toml")
+        manifest.write_text(text, encoding="utf-8")
+        if removed:
+            _remove_names(manifest, removed)
+        result = context.runner(
+            build_command(context.probe.executable, manifest, settings, report=True),
+            context.repository,
+            scan_environment(context.environment),
+            context.timeout_seconds,
+        )
+    classify(result)
+    return prune.parse_report(result.stdout)
+
+
+def _remove_names(manifest: pathlib.Path, names: cabc.Set[prune.Exemption]) -> None:
+    """Remove ``names`` from one manifest through the shared transaction."""
+
+    def edit(document: tomlkit.TOMLDocument) -> bool:
+        """Apply the removal."""
+        prune.remove(document, names)
+        return True
+
+    edit_manifest(manifest, edit, extra="skylos")
+
+
+def _write_pruned(
+    context: SkylosContext, text: str, stale: cabc.Set[prune.Exemption]
+) -> None:
+    """Remove ``stale`` from the manifest, unless it changed during the scans.
+
+    Raises
+    ------
+    ToolConfigError
+        If the manifest is no longer the one that was judged.
+    """
+    judged = tomllib.loads(text)
+
+    def edit(document: tomlkit.TOMLDocument) -> bool:
+        """Apply the removal inside the locked transaction."""
+        if document.unwrap() != judged:
+            msg = f"{context.pyproject} changed during the scans; run prune again"
+            raise ToolConfigError(msg)
+        prune.remove(document, stale)
+        return True
+
+    edit_manifest(context.pyproject, edit, extra="skylos")

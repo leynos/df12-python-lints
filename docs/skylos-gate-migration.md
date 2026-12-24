@@ -68,6 +68,7 @@ Delete only after `make skylos` passes through the installed command:
   Makeutil and PyYAML where other callers remain.
 - [ ] Literal Makefile assertions (variable spellings, recipe token mirrors).
 - [ ] Any hard-coded copy of the whitelist or entry-point inventory.
+- [ ] Exceptions that `df12-skylos prune` lists as hiding nothing.
 
 Keep these:
 

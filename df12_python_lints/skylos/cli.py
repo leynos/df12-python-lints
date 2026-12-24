@@ -9,9 +9,12 @@ Operations
     Validate the configuration only: no analysis, no provisioning, no edits.
 ``allow``
     Record one documented whitelist exception, with a reason.
+``prune``
+    List the exceptions that no longer hide a finding, or remove them.
 
 Exit status: ``0`` completed clean gate (or valid configuration), ``1``
-blocking findings, ``2`` invalid configuration or a failed analysis.
+blocking findings (or stale exceptions listed by ``prune``),
+``2`` invalid configuration or a failed analysis.
 
 Examples
 --------
@@ -21,6 +24,7 @@ Examples
     df12-skylos validate-config --repository .
     df12-skylos allow --repository . --symbol '_write_mode' \
         --reason 'The framework invokes this override through its dispatch contract.'
+    df12-skylos prune --repository .
 """
 
 from __future__ import annotations
@@ -64,13 +68,18 @@ def build_parser() -> argparse.ArgumentParser:
         ("check", "run the gate (exit 1 on blocking findings)"),
         ("validate-config", "validate the configuration only"),
         ("allow", "record one documented whitelist exception"),
+        ("prune", "list exceptions that hide nothing (exit 1 if any)"),
     ):
         command = sub.add_parser(name, help=summary, description=summary)
         command.add_argument(
             "--repository", help="target checkout (default: current directory)"
         )
-    sub.choices["check"].add_argument(
-        "--timeout", type=int, default=600, help="scan timeout in seconds"
+    for name in ("check", "prune"):
+        sub.choices[name].add_argument(
+            "--timeout", type=int, default=600, help="timeout of each scan in seconds"
+        )
+    sub.choices["prune"].add_argument(
+        "--write", action="store_true", help="remove them from pyproject.toml"
     )
     allow = sub.choices["allow"]
     allow.add_argument("--symbol", required=True, help="plain identifier to whitelist")
@@ -139,6 +148,11 @@ def _dispatch(
         return observe(
             "validate-config",
             lambda: commands.run_validate_config(context, streams),
+        )
+    if args.command == "prune":
+        return observe(
+            "prune",
+            lambda: commands.run_prune(context, write=args.write, streams=streams),
         )
     return observe(
         "allow",
