@@ -285,6 +285,12 @@ A failing gate, a changed manifest or a removal that did not take effect raises
 `ToolConfigError`; a scan or report that cannot be trusted raises
 `ToolExecutionError`. All of them exit `2` and leave the manifest as it was.
 
+The child replaces `skylos.deadcode.liveness._read_public_docs` before it
+starts Skylos. That function reads up to 2 MB of documentation from the whole
+repository, in directory order, and Skylos then counts any public method it
+names as used. There is no option to turn off that part alone. A native test
+fails if a new Skylos release renames the function.
+
 Native authoring is not reused: `skylos whitelist` edits with regular
 expressions and takes no lock.
 

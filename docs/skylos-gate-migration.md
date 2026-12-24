@@ -7,6 +7,10 @@ and runtime entry points, and the reason for each. The invocation, the
 configuration validation, the exception editor and the generic boundary tests
 move into this package.
 
+A repository already on version 0.4.0 should read the
+[version 0.5.0 migration guide](migration-0.5.0.md) instead: the gate can
+report new findings after the upgrade.
+
 ## Command changes
 
 | Makefile construct                                                                     | Installed command                                               |
