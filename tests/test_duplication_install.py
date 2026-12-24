@@ -12,6 +12,7 @@ import pytest
 from duplication_support import PINNED, make_repository, nose_table
 
 from df12_python_lints._errors import (
+    ToolConfigError,
     ToolExecutionError,
     ToolPlatformError,
 )
@@ -219,15 +220,52 @@ class TestInstallation:
         assert supplied.read_bytes() == other, "the file must be untouched"
         assert not urls, "nothing may be downloaded"
 
-    def test_an_outdated_managed_binary_is_replaced(
-        self, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+    def test_a_supplied_binary_that_cannot_run_reports_that_failure(
+        self, tmp_path: pathlib.Path
     ) -> None:
-        """Bumping the pin still updates the copy this command installed."""
+        """A detector that cannot start is not described as another version."""
+        repo = make_repository(tmp_path / "repo")
+        supplied = tmp_path / "nose"
+        supplied.write_bytes(_SCRIPT)
+        supplied.chmod(0o644)
+        context = context_module.build_context(
+            repository=str(repo), binary=str(supplied), environment={}
+        )
+        urls: list[str] = []
+        with pytest.raises(ToolExecutionError) as raised:
+            install.install_detector(
+                context, version=PINNED, boundary=self._boundary(_good(), urls, [])
+            )
+        assert "does not report" not in str(raised.value), "the real cause is named"
+        assert supplied.read_bytes() == _SCRIPT, "the file must be untouched"
+        assert not urls, "nothing may be downloaded"
+
+    def test_an_unapproved_version_is_refused_even_when_present(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """A pin with no approved digests is not satisfied by a matching binary."""
+        repo = make_repository(tmp_path / "repo")
+        supplied = tmp_path / "nose"
+        supplied.write_bytes(b"#!/bin/sh\necho 'nose 9.9.9'\n")
+        supplied.chmod(0o755)
+        context = context_module.build_context(
+            repository=str(repo), binary=str(supplied), environment={}
+        )
+        with pytest.raises(ToolConfigError, match="no approved release digests"):
+            install.install_detector(
+                context, version="9.9.9", boundary=self._boundary(b"", [], [])
+            )
+
+    @pytest.mark.parametrize("mode", [0o755, 0o644])
+    def test_an_outdated_or_broken_managed_binary_is_replaced(
+        self, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, mode: int
+    ) -> None:
+        """The installed copy is updated, even one that cannot run."""
         archive = _good()
         context, urls, lines = self._setup(tmp_path, monkeypatch, archive)
         context.default_binary.parent.mkdir(parents=True)
         context.default_binary.write_bytes(b"#!/bin/sh\necho 'nose 0.1.0'\n")
-        context.default_binary.chmod(0o755)
+        context.default_binary.chmod(mode)
         install.install_detector(
             context, version=PINNED, boundary=self._boundary(archive, urls, lines)
         )

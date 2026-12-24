@@ -7,7 +7,7 @@ import logging
 import typing as typ
 
 import pytest
-from skylos_support import FakeRunner, context_for, make_repository, probe
+from skylos_support import POLICY, FakeRunner, context_for, make_repository, probe
 
 from df12_python_lints import _log
 from df12_python_lints._runtime import Streams
@@ -227,6 +227,23 @@ class TestCommandLine:
         assert "configuration error" in capsys.readouterr().err, (
             "expected: 'configuration error' in capsys.readouterr().err"
         )
+
+    @pytest.mark.parametrize(("name", "status"), [("legacy", 2), ("known", 0)])
+    def test_whitelist_names_need_a_documented_reason(
+        self,
+        tmp_path: pathlib.Path,
+        capsys: pytest.CaptureFixture[str],
+        name: str,
+        status: int,
+    ) -> None:
+        """``validate-config`` refuses a bare name, and says which one."""
+        whitelist = (
+            f'\n[tool.skylos.whitelist]\nnames = ["{name}"]\n'
+            '[tool.skylos.whitelist.documented]\nknown = "Read at runtime."\n'
+        )
+        repo = make_repository(tmp_path, policy=POLICY + whitelist)
+        assert cli.main(["validate-config", "--repository", str(repo)]) == status
+        assert ("no reason: legacy" in capsys.readouterr().err) == (status == 2)
 
     def test_defaults_to_the_invocation_directory(
         self, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch

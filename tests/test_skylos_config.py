@@ -316,3 +316,23 @@ def test_generated_unsafe_roots_are_rejected(
         return
     with pytest.raises(ToolConfigError):
         _load(repo, root)
+
+
+_NAMES = st.lists(st.sampled_from(["a", "b", "c", "d*"]), max_size=4)
+
+
+@given(names=_NAMES, documented=_NAMES)
+def test_names_are_valid_exactly_when_all_are_documented(
+    names: list[str], documented: list[str]
+) -> None:
+    """Validation fails for any name without a reason, and only then."""
+    data = tomllib.loads(_STRICT)
+    data["tool"]["skylos"]["whitelist"] = {
+        "names": names,
+        "documented": dict.fromkeys(documented, "Read at runtime."),
+    }
+    if set(names) <= set(documented):
+        assert not validate_native(data), "a documented name raises no warning"
+        return
+    with pytest.raises(ToolConfigError, match="no reason"):
+        validate_native(data)

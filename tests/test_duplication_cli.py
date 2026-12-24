@@ -284,6 +284,9 @@ class TestAllow:
             ["--reason", "r"],
             ["--member", "../x", "--reason", "r"],
             ["--member", "a.py::", "--reason", "r"],
+            ["--member", "**", "--reason", "r"],
+            ["--member", "*", "--reason", "r"],
+            ["--member", "**/*.py", "--reason", "r"],
         ],
     )
     def test_invalid_requests_exit_two_and_do_not_mutate(
@@ -350,3 +353,20 @@ class TestEntryPoint:
         assert all(word in out for word in ("check", "allow", "install")), (
             "expected: all(word in out for word in ('check', 'allow', 'install'))"
         )
+
+
+def test_install_refuses_a_supplied_binary_of_another_version(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``install`` exits two and leaves a detector it does not own alone."""
+    repo = make_repository(tmp_path / "repo")
+    supplied = tmp_path / "nose"
+    other = b"#!/bin/sh\necho 'nose 0.1.0'\n"
+    supplied.write_bytes(other)
+    supplied.chmod(0o755)
+    monkeypatch.setenv("NOSE_BIN", str(supplied))
+    assert cli.main(["install", "--repository", str(repo)]) == 2
+    assert "was not installed by this command" in capsys.readouterr().err
+    assert supplied.read_bytes() == other, "the file must be untouched"
