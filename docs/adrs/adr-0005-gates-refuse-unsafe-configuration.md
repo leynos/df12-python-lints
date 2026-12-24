@@ -20,9 +20,9 @@ Both gates accepted configuration that weakened them without saying so:
 - a Skylos whitelist name with no reason produced only a warning, which nobody
   reads in a passing gate.
 
-`df12-duplication install` also required an approved archive for the host before
-it looked for an existing binary, so a host with none could not supply its own.
-It overwrote whatever `--binary` or `NOSE_BIN` named.
+`df12-duplication install` also required an approved archive for the host
+before it looked for an existing binary, so a host with none could not supply
+its own. It overwrote whatever `--binary` or `NOSE_BIN` named.
 
 ## Decision outcome
 

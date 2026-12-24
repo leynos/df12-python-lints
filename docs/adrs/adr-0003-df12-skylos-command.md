@@ -5,6 +5,9 @@
 Accepted. Native Skylos stays the analysis and gating authority; the package
 validates, invokes and adapts.
 
+Amended by [ADR-0005](adr-0005-gates-refuse-unsafe-configuration.md)
+(2026-12-24).
+
 ## Date
 
 2026-10-11.
@@ -88,9 +91,7 @@ removes them. It is not part of `check`, for three reasons:
 It exits `1` when it lists stale names, so a project can still choose to gate
 on it.
 
-## Addendum, 2026-12-24: a whitelist name without a reason is an error
+## Amendments
 
-An entry in `tool.skylos.whitelist.names` with no entry in
-`tool.skylos.whitelist.documented` used to produce a warning. It now fails
-validation, because a warning in a passing gate goes unread and the exception
-stays unexplained.
+- 2026-12-24, [ADR 005](adr-0005-gates-refuse-unsafe-configuration.md): a
+  whitelist name with no documented reason is an error. It was a warning.

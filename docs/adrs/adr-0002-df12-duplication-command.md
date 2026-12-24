@@ -113,7 +113,7 @@ silent by default and enabled by `--verbose`.
 
 ## Amendments
 
-- 2026-12-24, [ADR 005](adr-0005-gates-refuse-unsafe-configuration.md): allow keys
-  may not start with a wildcard, and `install` reuses a supplied binary of the
-  pinned version but never replaces one. This record required every installed
-  binary to come from a verified archive, and did not limit the keys.
+- 2026-12-24, [ADR 005](adr-0005-gates-refuse-unsafe-configuration.md): allow
+  keys may not start with a wildcard, and `install` reuses a supplied binary of
+  the pinned version but never replaces one. This record required every
+  installed binary to come from a verified archive, and did not limit the keys.
