@@ -1,0 +1,41 @@
+# Migrating to version 0.5.0
+
+Version 0.5.0 stops both gates from accepting settings that weakened them
+silently, and adds `df12-skylos prune`. The Pylint messages are unchanged.
+
+## Settings that are now refused
+
+Each of these makes the command exit `2` until the configuration is corrected.
+
+- **Unanchored duplication keys.** A key in `[[tool.duplication_gate.allow]]`
+  must start at a named file or directory. One whose first path segment is a
+  wildcard, such as `**`, would excuse duplication across the whole tree, now
+  and in future. `allow` also refuses a key that covers no family in the
+  current report.
+- **Skylos whitelist names without a reason.** Every entry in
+  `tool.skylos.whitelist.names` needs a matching entry in
+  `[tool.skylos.whitelist.documented]`. The documented entry is enough by
+  itself, so the usual correction is to move the name there and say why it
+  stays.
+
+## Installing nose
+
+- `df12-duplication install` keeps a binary that is already the pinned version,
+  on any host. It replaces a wrong version only at its own default install
+  location. A wrong version supplied from elsewhere, through `--binary` or
+  `NOSE_BIN`, is left alone and the command fails.
+- `NOSE_BIN` may be a bare command name, which is looked up on `PATH`.
+
+## New command
+
+`df12-skylos prune` lists the exceptions that no longer hide a finding, and
+exits `1` when there are any. `df12-skylos prune --write` removes them. Run it
+once after upgrading, and read the diff before committing it. See
+[Stale exceptions](users-guide.md#stale-exceptions).
+
+## Behaviour to know about
+
+- The Skylos scan runs under a fixed hash seed, so its result no longer varies
+  between runs.
+- Pylint reports each message once under `--jobs` above one, where it used to
+  repeat it for each worker.
