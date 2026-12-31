@@ -93,6 +93,8 @@ on it.
 
 ## Amendments
 
+- 2026-12-31, [ADR 006](adr-0006-reuse-a-clean-skylos-verdict.md): `check`
+  reuses a clean verdict while nothing the scan reads has changed.
 - 2026-12-24, [ADR 004](adr-0004-documentation-is-not-evidence-of-use.md): the
   scan reads no documentation. This record left what Skylos reads to Skylos,
   apart from the roots.

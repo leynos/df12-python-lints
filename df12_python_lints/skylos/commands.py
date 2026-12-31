@@ -18,7 +18,7 @@ from df12_python_lints._errors import ToolConfigError, describe
 from df12_python_lints._log import failure
 from df12_python_lints._manifest import edit_manifest
 
-from . import prune, removal, trial
+from . import prune, removal, reuse, trial
 from .allow import record_whitelist_entry
 from .backend import build_command, classify, scan_environment, verify_backend
 from .config import validate_native
@@ -117,8 +117,21 @@ def run_validate_config(context: SkylosContext, streams: Streams) -> int:
     return EXIT_OK
 
 
-def run_check(context: SkylosContext, streams: Streams) -> int:
-    """Validate, verify the backend, then run the native gate once.
+def run_check(
+    context: SkylosContext, streams: Streams, *, use_cache: bool = True
+) -> int:
+    """Validate, verify the backend, then run the native gate at most once.
+
+    A clean verdict is reused while nothing the scan reads has changed.
+
+    Parameters
+    ----------
+    context : SkylosContext
+        The run context.
+    streams : Streams
+        Where the report and diagnostics go.
+    use_cache : bool
+        ``False`` scans even when a clean verdict is stored.
 
     Returns
     -------
@@ -127,20 +140,16 @@ def run_check(context: SkylosContext, streams: Streams) -> int:
         failed analysis.
     """
     try:
-        settings, warnings = load_policy(context)
+        text = _read_manifest(context)
+        settings, warnings = load_policy(context, text)
         backend = verify_backend(settings, context.probe)
-        command = build_command(context.probe.executable, context.pyproject, settings)
-        result = context.runner(
-            command,
-            context.repository,
-            scan_environment(context.environment),
-            context.timeout_seconds,
-        )
-        _warn(warnings, streams)
-        # Native findings and logs are the report; pass them through untouched.
-        print(result.stdout, end="", file=streams.out)
-        print(result.stderr, end="", file=streams.err)
-        outcome = classify(result)
+        policy = tomllib.loads(text)["tool"]["skylos"]
+        verdict = reuse.find(context, settings, policy)
+        stored = verdict if use_cache else None
+        if stored is not None and stored.is_clean():
+            _warn(warnings, streams)
+            return _report_reused(backend, streams)
+        outcome = _scan(context, settings, warnings, streams)
     except ToolConfigError as error:
         failure("check", error)
         print(describe(error), file=streams.err)
@@ -150,6 +159,11 @@ def run_check(context: SkylosContext, streams: Streams) -> int:
         backend.split(" under", maxsplit=1)[0].replace(" ", "-"),
         outcome,
     )
+    if verdict is not None:
+        if outcome == "clean":
+            verdict.record_clean()
+        else:
+            verdict.forget()
     if outcome == "blocking":
         print(
             f"Remove the dead code, or record a considered exception:\n  {ALLOW_HINT}",
@@ -157,6 +171,37 @@ def run_check(context: SkylosContext, streams: Streams) -> int:
         )
         return EXIT_BLOCKING
     print(f"skylos gate passed ({backend})", file=streams.out)
+    return EXIT_OK
+
+
+def _scan(
+    context: SkylosContext,
+    settings: ScanSettings,
+    warnings: cabc.Iterable[str],
+    streams: Streams,
+) -> str:
+    """Run the native gate, pass its report through and classify it."""
+    result = context.runner(
+        build_command(context.probe.executable, context.pyproject, settings),
+        context.repository,
+        scan_environment(context.environment),
+        context.timeout_seconds,
+    )
+    _warn(warnings, streams)
+    # Native findings and logs are the report; pass them through untouched.
+    print(result.stdout, end="", file=streams.out)
+    print(result.stderr, end="", file=streams.err)
+    return classify(result)
+
+
+def _report_reused(backend: str, streams: Streams) -> int:
+    """Say that no scan ran, and how to force one."""
+    _LOG.info("check outcome=reused")
+    print(
+        f"skylos gate passed ({backend}): stored clean result reused; "
+        "--no-cache scans again",
+        file=streams.out,
+    )
     return EXIT_OK
 
 

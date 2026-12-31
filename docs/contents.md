@@ -36,6 +36,8 @@ documentation set.
   the Skylos scan reads no documentation.
 - [ADR 005](adrs/adr-0005-gates-refuse-unsafe-configuration.md) records which
   exceptions both gates refuse, and which nose binaries `install` may replace.
+- [ADR 006](adrs/adr-0006-reuse-a-clean-skylos-verdict.md) records when
+  `df12-skylos check` reuses a clean result, and what the scan reads.
 - [Skylos gate migration guide](skylos-gate-migration.md) explains how to move
   a Skylos Makefile target and its copied contract suites onto the installed
   `df12-skylos` command, with a deletion checklist.

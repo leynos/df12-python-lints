@@ -535,6 +535,8 @@ pin, the installed Skylos and the running interpreter.
 - `--repository <path>`: the target checkout; default the current directory.
 - `check --timeout <seconds>`: bounds the Skylos scan; default 600. A timeout
   is a failed analysis and exits `2`.
+- `check --no-cache`: scans even when a clean result could be reused; see
+  [Reused results](#reused-results).
 - `allow --symbol <name> --reason <text>`: both are required; see
   [Documented exceptions](#documented-exceptions).
 - `prune [--write] [--timeout <seconds>]`: lists or removes exceptions that hide
@@ -581,6 +583,31 @@ exception even when a guide describes it.
 
 The [version 0.5.0 migration guide](migration-0.5.0.md) says what to do when an
 upgrade reports new findings for this reason.
+
+### Reused results
+
+`check` does not scan again while nothing the scan reads has changed since a
+clean scan. It says so:
+
+```text
+skylos gate passed (skylos 4.33.2 under Python 3.14+): stored clean result reused; --no-cache scans again
+```
+
+The decision rests on file contents, never on times. An edit to any file that
+Git lists, tracked or not and documentation included, means a new scan, and so
+does a change to an ignored file under a root, to `.coverage` or
+`.skylos_trace`, to the settings, or to the versions of Skylos, this package or
+Python. A failure is never stored.
+
+Results are kept in `$XDG_CACHE_HOME/df12-python-lints/skylos` (by default
+`~/.cache`), at most 256 of them, shared by every worktree with the same
+content. Deleting that directory costs one scan.
+
+`check` always scans when `CI` or any `SKYLOS_` variable is set, outside the
+top of a Git checkout, with a submodule or nested repository, with a
+`.skylos/config.yaml`, with `[tool.skylos]` keys beyond `gate`, `exclude`,
+`whitelist` and `dead_code` (or a temporary whitelist), or when an input cannot
+be read.
 
 ### Configuration
 
