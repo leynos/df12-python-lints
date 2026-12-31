@@ -599,6 +599,10 @@ does a change to an ignored file under a root, to `.coverage` or
 `.skylos_trace`, to the settings, or to the versions of Skylos, this package or
 Python. A failure is never stored.
 
+Deciding costs under a fifth of a second while the files are in the operating
+system's cache. The first check after they have dropped out of it can take a few
+seconds more, because every input is read.
+
 Results are kept in `$XDG_CACHE_HOME/df12-python-lints/skylos` (by default
 `~/.cache`), at most 256 of them, shared by every worktree with the same
 content. Deleting that directory costs one scan.
