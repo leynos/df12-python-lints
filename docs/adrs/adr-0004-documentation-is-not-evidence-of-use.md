@@ -5,6 +5,8 @@
 Accepted, 2026-12-24. The Skylos scan reads no documentation. Amends
 [ADR 003](adr-0003-df12-skylos-command.md).
 
+Amended on 2026-12-31: see [Amendments](#amendments).
+
 ## Date
 
 2026-12-24.
@@ -43,3 +45,17 @@ to the scan's own process, and Skylos is pinned to one release.
 - A method kept only for callers outside the scanned roots now needs a
   documented exception.
 - Remove the override when Skylos gains a supported option.
+
+## Amendments
+
+### 2026-12-31: nor are coverage and trace files
+
+The scan also reads neither `.coverage` nor `.skylos_trace`. The child process
+replaces `ImplicitRefTracker.load_coverage` and `load_trace` with functions
+that load nothing. Skylos counts a definition as used when either file records
+its `def` line, which importing the module does, and it matches files by base
+name and counts any covered line in the 50 after a function's `def`. Git
+ignores both files and continuous integration has neither, so a local test run
+could pass code that continuous integration reported
+(<https://github.com/leynos/df12-python-lints/issues/119>). A test that runs
+the real scanner fails if a release renames these methods.

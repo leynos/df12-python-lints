@@ -72,9 +72,14 @@ SCAN_HASH_SEED = "2"
 # reads the first 2 MB of documentation it meets anywhere in the repository,
 # untracked files such as a uv cache included. The verdict would then depend on
 # more than the code, so the scan is given no documentation to read.
+# It likewise counts a definition as used when `.coverage` or `.skylos_trace`
+# records its `def` line, which an import alone does. Git ignores both files and
+# continuous integration has neither, so the scan reads neither.
 _BOOTSTRAP = (
     "import sys; from skylos.deadcode import liveness; "
     "liveness._read_public_docs = lambda root: ''; "
+    "from skylos.analysis.implicit_refs import ImplicitRefTracker as tracker; "
+    "tracker.load_coverage = tracker.load_trace = lambda *a: False; "
     "from skylos.cli import main; sys.argv[0] = 'skylos'; main()"
 )
 # Local-only intent: no cloud upload, no provenance lookup, no grep

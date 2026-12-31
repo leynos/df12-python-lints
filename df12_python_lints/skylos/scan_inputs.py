@@ -10,8 +10,8 @@ for; re-trace when the pin moves:
   and FXML from anywhere in it. Hashing the resulting list and not Git's
   configuration covers the global and local exclude files;
 * every file under the production roots, ignored ones included;
-* ``.coverage``, ``.skylos_trace``, the user's Skylos feedback file and the
-  workspace manifests Skylos looks for above the checkout;
+* the user's Skylos feedback file and the workspace manifests Skylos looks for
+  above the checkout;
 * the scan's command line and hash seed, the interpreter, every installed
   distribution, this package's own sources, and the names of parent
   directories that Skylos treats specially.
@@ -45,8 +45,6 @@ _LIST_TIMEOUT_SECONDS = 60
 # (``addopts``), or make the verdict depend on the date (a temporary whitelist).
 _POLICY_KEYS = frozenset({"gate", "exclude", "whitelist", "dead_code"})
 _WHITELIST_KEYS = frozenset({"documented", "names"})
-# Untracked, usually ignored, files that Skylos reads as evidence of use.
-_EVIDENCE = (".coverage", ".skylos_trace")
 _SYNCED_CONFIG = pathlib.PurePath(".skylos", "config.yaml")
 # Skylos looks for these above the checkout: module naming and TS workspaces.
 _ABOVE = (
@@ -157,7 +155,7 @@ def digest(
     # The manifest is added even when Git ignores it.
     for name in sorted({*listed, *ignored, "pyproject.toml"}):
         _add_file(total, repository, name)
-    _add_evidence(total, repository, directories)
+    _refuse_synced_config(directories)
     return total.hexdigest()
 
 
@@ -311,19 +309,8 @@ def _add_file(total: _Digest, repository: pathlib.Path, name: str) -> None:
     total.add("content", path.read_bytes())
 
 
-def _add_evidence(
-    total: _Digest, repository: pathlib.Path, directories: set[pathlib.Path]
-) -> None:
-    """Add the coverage and trace files, and refuse a synced configuration."""
-    for directory in sorted(directories):
-        if (directory / _SYNCED_CONFIG).exists():
-            msg = "a .skylos/config.yaml applies"
-            raise NotReusable(msg)
-        for name in _EVIDENCE:
-            path = directory / name
-            if path.is_file():
-                total.add(
-                    "evidence",
-                    path.relative_to(repository).as_posix(),
-                    path.read_bytes(),
-                )
+def _refuse_synced_config(directories: set[pathlib.Path]) -> None:
+    """Refuse a synced configuration that Git does not list."""
+    if any((directory / _SYNCED_CONFIG).exists() for directory in directories):
+        msg = "a .skylos/config.yaml applies"
+        raise NotReusable(msg)

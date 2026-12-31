@@ -5,6 +5,10 @@
 Accepted, 2026-12-31. `df12-skylos check` reuses a clean verdict while nothing
 the scan reads has changed. Amends [ADR 003](adr-0003-df12-skylos-command.md).
 
+Amended on 2026-12-31 by
+[ADR 004](adr-0004-documentation-is-not-evidence-of-use.md#amendments): the
+scan no longer reads `.coverage` or `.skylos_trace`, so neither is keyed.
+
 ## Date
 
 2026-12-31.
@@ -25,7 +29,7 @@ them happens to hold. Beyond the Python files under the roots, it reads:
 - `pyproject.toml`, `.gitignore` and the file list that
   `git ls-files -co --exclude-standard` gives for the whole checkout;
 - HTML, template, MDX and FXML files anywhere in that list;
-- `.coverage`, `.skylos_trace` and `.skylos/config.yaml`, ignored or not;
+- `.skylos/config.yaml`, ignored or not;
 - workspace manifests and `__init__.py` above the checkout; and
 - the user's `.skylos/feedback.json`.
 
@@ -62,6 +66,3 @@ them happens to hold. Beyond the Python files under the roots, it reads:
 - The list of what Skylos reads holds for the pinned release. Moving the pin
   means tracing it again.
 - An input that changes and changes back during one scan is not detected.
-- `.coverage` is an input that Git ignores and continuous integration does not
-  have, so a local test run can change a local verdict. This record keys it and
-  leaves the gate's behaviour alone.

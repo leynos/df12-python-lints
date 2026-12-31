@@ -595,9 +595,8 @@ skylos gate passed (skylos 4.33.2 under Python 3.14+): stored clean result reuse
 
 The decision rests on file contents, never on times. An edit to any file that
 Git lists, tracked or not and documentation included, means a new scan, and so
-does a change to an ignored file under a root, to `.coverage` or
-`.skylos_trace`, to the settings, or to the versions of Skylos, this package or
-Python. A failure is never stored.
+does a change to an ignored file under a root, to the settings, or to the
+versions of Skylos, this package or Python. A failure is never stored.
 
 Results are kept in `$XDG_CACHE_HOME/df12-python-lints/skylos` (by default
 `~/.cache`), at most 256 of them, shared by every worktree with the same
