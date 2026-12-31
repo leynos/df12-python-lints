@@ -149,6 +149,9 @@ def run_check(
         if stored is not None and stored.is_clean():
             _warn(warnings, streams)
             return _report_reused(backend, streams)
+        # Before the scan, so that one which fails or dies leaves no old pass.
+        if verdict is not None:
+            verdict.forget()
         outcome = _scan(context, settings, warnings, streams)
     except ToolConfigError as error:
         failure("check", error)
@@ -159,11 +162,8 @@ def run_check(
         backend.split(" under", maxsplit=1)[0].replace(" ", "-"),
         outcome,
     )
-    if verdict is not None:
-        if outcome == "clean":
-            verdict.record_clean()
-        else:
-            verdict.forget()
+    if verdict is not None and outcome == "clean":
+        verdict.record_clean()
     if outcome == "blocking":
         print(
             f"Remove the dead code, or record a considered exception:\n  {ALLOW_HINT}",

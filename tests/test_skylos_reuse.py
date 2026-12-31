@@ -286,19 +286,34 @@ def test_inputs_that_change_during_a_scan_are_not_stored(
     assert not made.store.exists(), "expected nothing to be stored"
 
 
-def test_no_cache_scans_and_drops_a_verdict_it_contradicts(checkout: Checkout) -> None:
-    """A forced scan that finds something removes the stored pass."""
-    checkout.runner.status = 1
-    assert checkout.check(use_cache=False)[0] == 1, "expected the finding"
+@pytest.mark.parametrize("status", [1, 2])
+def test_no_cache_scans_and_drops_a_verdict_it_contradicts(
+    checkout: Checkout, status: int
+) -> None:
+    """A forced scan that finds something, or fails, removes the stored pass."""
+    checkout.check()
+    checkout.runner.status = status
+    assert checkout.check(use_cache=False)[0] == status, "expected it to block"
     checkout.runner.status = 0
     assert _REUSED not in checkout.check()[1], "expected the old pass to be gone"
     assert checkout.scans() == 3, "expected three scans"
 
 
-def test_the_command_line_offers_no_cache() -> None:
-    """``--no-cache`` belongs to ``check``."""
-    args = cli.build_parser().parse_args(["check", "--no-cache"])
-    assert args.no_cache, "expected the flag to be set"
+@pytest.mark.parametrize("flags", [[], ["--no-cache"]])
+def test_the_command_line_passes_no_cache_on(
+    checkout: Checkout, monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    """``check --no-cache`` reaches the command as ``use_cache=False``."""
+    seen = []
+
+    def run_check(*_: object, use_cache: bool) -> int:
+        """Record what the command line asked for."""
+        seen.append(use_cache)
+        return 0
+
+    monkeypatch.setattr(commands, "run_check", run_check)
+    cli.main(["check", "--repository", str(checkout.repository), *flags])
+    assert seen == [not flags], "expected the flag to be passed on"
 
 
 def test_the_store_is_bounded(
