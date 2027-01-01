@@ -294,6 +294,12 @@ repository, in directory order, and Skylos then counts any public method it
 names as used. There is no option to turn off that part alone. A native test
 fails if a new Skylos release renames the function.
 
+The child also replaces `ImplicitRefTracker.load_coverage` and `load_trace`, so
+that `.coverage` and `.skylos_trace` are not counted as evidence of use
+([ADR 004](adrs/adr-0004-documentation-is-not-evidence-of-use.md#amendments)).
+`tests/test_skylos_evidence.py` runs the real Skylos and fails if either file
+hides dead code again.
+
 Native authoring is not reused: `skylos whitelist` edits with regular
 expressions and takes no lock.
 

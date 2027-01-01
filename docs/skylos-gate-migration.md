@@ -38,6 +38,16 @@ unchanged.
   `skylos whitelist` substitutes text without quoting.
 - A wildcard or dotted symbol is refused rather than becoming a silent pattern.
 
+## Coverage and trace files are not read
+
+Native Skylos counts a definition as used when `.coverage` or `.skylos_trace`
+in the checkout records its `def` line. Importing a module records every
+module-level `def` line, so a local test run could hide dead code that
+continuous integration, which has neither file, reports. `check` and `prune`
+now read neither file. A checkout that holds one may show findings that were
+hidden before. They are the findings a fresh checkout already gets; remove the
+code or record an exception.
+
 ## Makefile and CI shape
 
 ```make

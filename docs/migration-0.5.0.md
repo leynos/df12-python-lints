@@ -14,6 +14,11 @@ the dead code, or record a documented exception if something outside the
 scanned roots calls it. See
 [Reproducible results](users-guide.md#reproducible-results).
 
+`check` and `prune` no longer read `.coverage` or `.skylos_trace`. Skylos
+counted a definition as used when either recorded its `def` line, which an
+import alone does, so a local test run could hide dead code that continuous
+integration reports. Remove what now shows, or record an exception.
+
 ## Settings that are now refused
 
 Each of these makes the command exit `2` until the configuration is corrected.

@@ -10,8 +10,8 @@ for; re-trace when the pin moves:
   and FXML from anywhere in it. Hashing the resulting list and not Git's
   configuration covers the global and local exclude files;
 * every file under the production roots, ignored ones included;
-* ``.coverage``, ``.skylos_trace``, the user's Skylos feedback file and the
-  workspace manifests Skylos looks for above the checkout;
+* the user's Skylos feedback file and the workspace manifests Skylos looks for
+  above the checkout;
 * the scan's command line and hash seed, the interpreter, every installed
   distribution, this package's own sources, and the names of parent
   directories that Skylos treats specially.
@@ -29,7 +29,6 @@ from .backend import SCAN_HASH_SEED, build_command
 from .scan_files import (
     Digest,
     NotReusable,
-    add_evidence,
     add_file,
     listed_files,
     refuse_synced_config,
@@ -138,7 +137,6 @@ def _hash_inputs(
         add_file(total, repository, name)
     for directory in sorted(directories):
         refuse_synced_config(directory)
-        add_evidence(total, directory, directory.relative_to(repository).as_posix())
     return total.hexdigest()
 
 
@@ -246,8 +244,6 @@ def _add_ancestors(total: Digest, repository: pathlib.Path) -> None:
     for depth, parent in enumerate(repository.parents):
         refuse_synced_config(parent)
         _refuse_workspace(parent)
-        # Keyed as a precaution: Skylos reads evidence from its analysis root.
-        add_evidence(total, parent, f"above {depth}")
         # Module names come from the chain of packages.
         if (parent / "__init__.py").is_file():
             total.add("above", str(depth), (parent / "__init__.py").read_bytes())

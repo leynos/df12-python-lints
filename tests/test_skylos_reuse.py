@@ -119,8 +119,6 @@ def _outside(name: str) -> cabc.Callable[[Checkout], None]:
         pytest.param(_writes("web/page.html"), id="template outside the roots"),
         pytest.param(_writes("tests/test_core.py"), id="file outside the roots"),
         pytest.param(_stage_nothing_but_exclude, id="git exclusion"),
-        pytest.param(_writes(".coverage"), id="coverage data"),
-        pytest.param(_writes(".skylos_trace"), id="trace data"),
         pytest.param(_outside("package.json"), id="manifest above the checkout"),
         pytest.param(_outside("home/.skylos/feedback.json"), id="user feedback"),
         pytest.param(_outside_link, id="link leading outside"),

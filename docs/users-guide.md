@@ -597,9 +597,13 @@ skylos gate passed (skylos 4.33.2 under Python 3.12+): stored clean result reuse
 
 The decision rests on file contents, never on times. An edit to any file that
 Git lists, tracked or not and documentation included, means a new scan, and so
-does a change to an ignored file under a root, to `.coverage` or
-`.skylos_trace`, to the settings, or to the versions of Skylos, this package or
-Python. A failure is never stored.
+does a change to an ignored file under a root, to the settings, or to the
+versions of Skylos, this package or Python. A failure is never stored.
+
+The scan does not read `.coverage` or `.skylos_trace` as evidence of use: a
+local test run cannot hide a dead-code finding, and `check` or `prune` may now
+report one that such a file hid before. Such a file is still compared like any
+other where Git lists it or it lies under a root.
 
 Deciding costs under a fifth of a second while the files are in the operating
 system's cache. The first check after they have dropped out of it can take a

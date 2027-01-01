@@ -5,6 +5,12 @@
 Accepted, 2026-12-31. `df12-skylos check` reuses a clean verdict while nothing
 the scan reads has changed. Amends [ADR 003](adr-0003-df12-skylos-command.md).
 
+Amended on 2026-12-31 by
+[ADR 004](adr-0004-documentation-is-not-evidence-of-use.md#amendments): the
+scan no longer reads `.coverage` or `.skylos_trace`, so neither is keyed as
+evidence. Either is still hashed like any other file where Git lists it or it
+lies under a production root.
+
 ## Date
 
 2026-12-31.
@@ -25,7 +31,7 @@ them happens to hold. Beyond the Python files under the roots, it reads:
 - `pyproject.toml`, `.gitignore` and the file list that
   `git ls-files -co --exclude-standard` gives for the whole checkout;
 - HTML, template, MDX and FXML files anywhere in that list;
-- `.coverage`, `.skylos_trace` and `.skylos/config.yaml`, ignored or not;
+- `.skylos/config.yaml`, ignored or not;
 - workspace manifests and `__init__.py` above the checkout; and
 - the user's `.skylos/feedback.json`.
 
@@ -63,8 +69,7 @@ Review added these rules:
   directory some other way, and when the store cannot be written, because an
   old marker could then not be removed.
 - Each file above the checkout is keyed with how far above it lies, with the
-  names of the unbroken chain of packages, and so are coverage and trace files
-  there, which a workspace above can bring into the scan.
+  names of the unbroken chain of packages.
 - When an entry-point rule selects by `path`, or an `exclude` entry holds a
   separator, the checkout's own path is keyed: Skylos matches the first against
   absolute paths and resolves the second against the scan root.
@@ -83,6 +88,3 @@ Review added these rules:
 - While the store cannot be written, nothing is reused, but a forced scan that
   fails cannot remove an older entry either; that entry can answer for the same
   inputs once the store can be written again.
-- `.coverage` is an input that Git ignores and continuous integration does not
-  have, so a local test run can change a local verdict. This record keys it and
-  leaves the gate's behaviour alone.

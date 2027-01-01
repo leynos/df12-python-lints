@@ -20,8 +20,6 @@ if typ.TYPE_CHECKING:
 
 _LIST_TIMEOUT_SECONDS = 60
 SYNCED_CONFIG = pathlib.PurePath(".skylos", "config.yaml")
-# Untracked, usually ignored, files that Skylos reads as evidence of use.
-EVIDENCE = (".coverage", ".skylos_trace")
 # Directories under a root that Skylos never scans.
 _UNSCANNED = frozenset({
     ".git",
@@ -151,11 +149,3 @@ def refuse_synced_config(directory: pathlib.Path) -> None:
     if (directory / SYNCED_CONFIG).exists():
         msg = "a .skylos/config.yaml applies"
         raise NotReusable(msg)
-
-
-def add_evidence(total: Digest, directory: pathlib.Path, label: str) -> None:
-    """Add the coverage and trace files of one directory, if it has any."""
-    for name in EVIDENCE:
-        path = directory / name
-        if path.is_file():
-            total.add("evidence", label, name, path.read_bytes())
