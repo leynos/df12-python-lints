@@ -294,7 +294,14 @@ def test_the_command_reuses_forces_and_reports(
 
 
 @pytest.mark.parametrize(
-    "name", ["package.json", "lerna.json", "pnpm-workspace.yaml", "rush.json"]
+    "name",
+    [
+        "package.json",
+        "tsconfig.json",
+        "lerna.json",
+        "pnpm-workspace.yaml",
+        "rush.json",
+    ],
 )
 def test_a_workspace_manifest_above_always_scans(checkout: Checkout, name: str) -> None:
     """Skylos may analyse from there, so nothing is reused."""

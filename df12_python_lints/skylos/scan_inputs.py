@@ -49,11 +49,15 @@ _FORMAT = "2"
 # (``addopts``), or make the verdict depend on the date (a temporary whitelist).
 _POLICY_KEYS = frozenset({"gate", "exclude", "whitelist", "dead_code"})
 _WHITELIST_KEYS = frozenset({"documented", "names"})
-# Skylos looks for these above the checkout: module naming and TS settings.
-_ABOVE = ("__init__.py", "tsconfig.json")
 # One of these above the checkout can make Skylos analyse from there instead,
 # with that directory's settings, so nothing is reused.
-_WORKSPACES = ("package.json", "lerna.json", "pnpm-workspace.yaml", "rush.json")
+_WORKSPACES = (
+    "package.json",
+    "tsconfig.json",
+    "lerna.json",
+    "pnpm-workspace.yaml",
+    "rush.json",
+)
 # Skylos judges some paths by the directory names in their absolute form, so two
 # checkouts share a result only when these agree.
 _TELLING_NAMES = frozenset({
@@ -241,14 +245,19 @@ def _add_ancestors(total: Digest, repository: pathlib.Path) -> None:
     """Add what Skylos looks for above the checkout, and how far above."""
     for depth, parent in enumerate(repository.parents):
         refuse_synced_config(parent)
-        if any((parent / name).exists() for name in _WORKSPACES):
-            msg = "a workspace manifest lies above the checkout"
-            raise NotReusable(msg)
-        # A workspace above can become the analysis root, evidence and all.
+        _refuse_workspace(parent)
+        # Keyed as a precaution: Skylos reads evidence from its analysis root.
         add_evidence(total, parent, f"above {depth}")
-        for name in _ABOVE:
-            if (parent / name).is_file():
-                total.add("above", str(depth), name, (parent / name).read_bytes())
+        # Module names come from the chain of packages.
+        if (parent / "__init__.py").is_file():
+            total.add("above", str(depth), (parent / "__init__.py").read_bytes())
+
+
+def _refuse_workspace(directory: pathlib.Path) -> None:
+    """Refuse a manifest that can move the analysis root above the checkout."""
+    if any((directory / name).exists() for name in _WORKSPACES):
+        msg = "a workspace manifest lies above the checkout"
+        raise NotReusable(msg)
 
 
 def _add_feedback(total: Digest, environment: cabc.Mapping[str, str]) -> None:
