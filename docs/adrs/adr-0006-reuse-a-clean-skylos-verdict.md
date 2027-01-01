@@ -39,11 +39,13 @@ them happens to hold. Beyond the Python files under the roots, it reads:
   parent directory names that Skylos treats specially. Times are never used.
 - A scan runs, and nothing is stored, when an input cannot be pinned down: not
   the top of a Git checkout; a submodule or nested repository; a link to a
-  directory outside the checkout; any `SKYLOS_` environment variable; a
-  `.skylos/config.yaml`; a `[tool.skylos]` key other than `gate`, `exclude`,
-  `whitelist` or `dead_code`, or a whitelist table other than `documented` or
-  `names` (`addopts` can widen the scan, and a temporary exception lapses by
-  date); or any error while reading.
+  directory outside the checkout; a `package.json`, `lerna.json`,
+  `pnpm-workspace.yaml` or `rush.json` above the checkout, which can move the
+  analysis root; any `SKYLOS_` environment variable; a `.skylos/config.yaml`; a
+  `[tool.skylos]` key other than `gate`, `exclude`, `whitelist` or `dead_code`,
+  or a whitelist table other than `documented` or `names` (`addopts` can widen
+  the scan, and a temporary exception lapses by date); or any error while
+  reading.
 - With a non-empty `CI`, every check scans. No CI cache step is added.
 - Only a clean verdict is stored, and only if the key is the same after the
   scan as before it. A scan that does not pass removes the entry for its key.

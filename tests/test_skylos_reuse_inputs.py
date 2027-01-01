@@ -291,3 +291,51 @@ def test_the_command_reuses_forces_and_reports(
     code, out = check()
     assert code == 1, "expected the planted finding to block"
     assert "planted" in out, "expected the finding to be named"
+
+
+@pytest.mark.parametrize(
+    "name", ["package.json", "lerna.json", "pnpm-workspace.yaml", "rush.json"]
+)
+def test_a_workspace_manifest_above_always_scans(checkout: Checkout, name: str) -> None:
+    """Skylos may analyse from there, so nothing is reused."""
+    (checkout.repository.parent / name).write_text("{}\n", encoding="utf-8")
+    checkout.check()
+    checkout.check()
+    assert checkout.scans() == 3, "expected every check to scan"
+
+
+def test_a_file_whose_name_git_quotes_is_keyed(checkout: Checkout) -> None:
+    """The newline listing quotes the name; its content still counts."""
+    checkout.write("web/caf\u00e9.html", "<p>one</p>\n")
+    checkout.check()
+    checkout.write("web/caf\u00e9.html", "<p>two</p>\n")
+    checkout.check()
+    assert checkout.scans() == 3, "expected the changed file to be scanned"
+
+
+@pytest.mark.parametrize(
+    ("parents", "scans"), [(("src", "lib"), 1), (("src/a", "src/b"), 0)]
+)
+def test_telling_parent_names_decide_whether_checkouts_share(
+    tmp_path: pathlib.Path, parents: tuple[str, str], scans: int
+) -> None:
+    """Skylos judges paths by these names, so only equal ones share."""
+    first, second = (make_checkout(tmp_path / parent) for parent in parents)
+    first.check()
+    second.environment["XDG_CACHE_HOME"] = first.environment["XDG_CACHE_HOME"]
+    second.check()
+    assert (first.scans(), second.scans()) == (1, scans), "unexpected sharing"
+
+
+def test_an_exclusion_with_a_backslash_keeps_a_verdict_to_its_checkout(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Skylos reads a backslash as a separator."""
+    for name in ("one", "two"):
+        made = make_checkout(tmp_path, name)
+        text = (made.repository / "pyproject.toml").read_text(encoding="utf-8")
+        made.write(
+            "pyproject.toml", text + "\n[tool.skylos]\nexclude = ['pkg\\skipped']\n"
+        )
+        made.check()
+        assert made.scans() == 1, f"expected {name} to scan for itself"

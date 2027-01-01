@@ -49,15 +49,11 @@ _FORMAT = "2"
 # (``addopts``), or make the verdict depend on the date (a temporary whitelist).
 _POLICY_KEYS = frozenset({"gate", "exclude", "whitelist", "dead_code"})
 _WHITELIST_KEYS = frozenset({"documented", "names"})
-# Skylos looks for these above the checkout: module naming and TS workspaces.
-_ABOVE = (
-    "__init__.py",
-    "package.json",
-    "tsconfig.json",
-    "lerna.json",
-    "pnpm-workspace.yaml",
-    "rush.json",
-)
+# Skylos looks for these above the checkout: module naming and TS settings.
+_ABOVE = ("__init__.py", "tsconfig.json")
+# One of these above the checkout can make Skylos analyse from there instead,
+# with that directory's settings, so nothing is reused.
+_WORKSPACES = ("package.json", "lerna.json", "pnpm-workspace.yaml", "rush.json")
 # Skylos judges some paths by the directory names in their absolute form, so two
 # checkouts share a result only when these agree.
 _TELLING_NAMES = frozenset({
@@ -245,6 +241,9 @@ def _add_ancestors(total: Digest, repository: pathlib.Path) -> None:
     """Add what Skylos looks for above the checkout, and how far above."""
     for depth, parent in enumerate(repository.parents):
         refuse_synced_config(parent)
+        if any((parent / name).exists() for name in _WORKSPACES):
+            msg = "a workspace manifest lies above the checkout"
+            raise NotReusable(msg)
         # A workspace above can become the analysis root, evidence and all.
         add_evidence(total, parent, f"above {depth}")
         for name in _ABOVE:

@@ -612,6 +612,7 @@ content. Deleting that directory costs one scan.
 `check` always scans when `CI` is non-empty or any `SKYLOS_` variable is set,
 when `HOME` is not an absolute path, when the store cannot be written, outside
 the top of a Git checkout, with a submodule or nested repository, with a
+`package.json` or another workspace manifest in a directory above it, with a
 `.skylos/config.yaml`, with `[tool.skylos]` keys beyond `gate`, `exclude`,
 `whitelist` and `dead_code` (or a temporary whitelist), or when an input cannot
 be read. A verdict reached under an entry-point rule that selects by `path`, or
