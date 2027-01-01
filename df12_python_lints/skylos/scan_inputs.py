@@ -21,17 +21,21 @@ File times never enter the digest.
 
 from __future__ import annotations
 
-import hashlib
-import os
+import itertools
 import pathlib
 import platform
-import stat
 import sys
 import typing as typ
 
-from df12_python_lints._runtime import run_command
-
-from .backend import SCAN_HASH_SEED, build_command, scan_environment
+from .backend import SCAN_HASH_SEED, build_command
+from .scan_files import (
+    Digest,
+    NotReusable,
+    add_file,
+    listed_files,
+    refuse_synced_config,
+    root_files,
+)
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -39,13 +43,13 @@ if typ.TYPE_CHECKING:
     from .context import SkylosContext
     from .settings import ScanSettings
 
-_FORMAT = "1"
-_LIST_TIMEOUT_SECONDS = 60
+__all__ = ["Digest", "NotReusable", "digest"]
+
+_FORMAT = "2"
 # A table or key outside these may select inputs this module does not know of
 # (``addopts``), or make the verdict depend on the date (a temporary whitelist).
 _POLICY_KEYS = frozenset({"gate", "exclude", "whitelist", "dead_code"})
 _WHITELIST_KEYS = frozenset({"documented", "names"})
-_SYNCED_CONFIG = pathlib.PurePath(".skylos", "config.yaml")
 # Skylos looks for these above the checkout: module naming and TS workspaces.
 _ABOVE = (
     "__init__.py",
@@ -76,42 +80,6 @@ _TELLING_NAMES = frozenset({
     "tests",
     "venv",
 })
-# Skylos never scans these, and they can be very large.
-_UNSCANNED = frozenset({
-    ".git",
-    ".venv",
-    "__pycache__",
-    "node_modules",
-    "target",
-    "venv",
-})
-
-
-class NotReusable(Exception):  # ruff: ignore[exception-class-without-error-suffix] - a decision, not a failure.
-    """The scan's inputs cannot be established, so it must run."""
-
-
-class _Digest:
-    """A SHA-256 over labelled records whose boundaries cannot be confused."""
-
-    def __init__(self) -> None:
-        """Start an empty digest."""
-        self._hash = hashlib.sha256()
-
-    def add(self, *parts: str | bytes) -> None:
-        """Feed each part behind its length."""
-        for part in parts:
-            data = (
-                part.encode("utf-8", "surrogateescape")
-                if isinstance(part, str)
-                else part
-            )
-            self._hash.update(len(data).to_bytes(8, "big"))
-            self._hash.update(data)
-
-    def hexdigest(self) -> str:
-        """Return the digest of everything added."""
-        return self._hash.hexdigest()
 
 
 def digest(
@@ -143,41 +111,65 @@ def digest(
         If an input cannot be read.
     """
     repository = context.repository
-    _refuse_unsafe(context.environment, policy)
+    _refuse_environment(context.environment)
+    _refuse_policy(policy)
     if not (repository / ".git").exists():
         msg = "not the top of a Git checkout"
         raise NotReusable(msg)
-    total = _Digest()
+    total = Digest()
     _add_runtime(total, context, settings)
-    _add_surroundings(total, context)
-    listed = _listed_files(total, context)
-    ignored, directories = _root_files(repository, settings.roots)
+    _add_checkout_path(total, repository, policy)
+    _add_names(total, repository)
+    _add_ancestors(total, repository)
+    _add_feedback(total, context.environment)
+    listed = listed_files(total, context)
+    ignored, directories = root_files(repository, settings.roots)
     # The manifest is added even when Git ignores it.
     for name in sorted({*listed, *ignored, "pyproject.toml"}):
-        _add_file(total, repository, name)
-    _refuse_synced_config(directories)
+        add_file(total, repository, name)
+    for directory in sorted(directories):
+        refuse_synced_config(directory)
     return total.hexdigest()
 
 
-def _refuse_unsafe(
-    environment: cabc.Mapping[str, str], policy: cabc.Mapping[str, object]
-) -> None:
-    """Refuse settings that reach inputs outside the digest."""
+def _refuse_environment(environment: cabc.Mapping[str, str]) -> None:
+    """Refuse environments whose scans must not be answered from the store."""
     if environment.get("CI"):
         msg = "continuous integration scans every time"
         raise NotReusable(msg)
     if any(name.startswith("SKYLOS_") for name in environment):
         msg = "a SKYLOS_ environment variable is set"
         raise NotReusable(msg)
-    whitelist = policy.get("whitelist", {})
-    if set(policy) - _POLICY_KEYS or set(typ.cast("dict", whitelist)) - _WHITELIST_KEYS:
+    # Without it Skylos asks the password database where its feedback file is.
+    if not pathlib.Path(environment.get("HOME", "")).is_absolute():
+        msg = "HOME does not name the home directory"
+        raise NotReusable(msg)
+
+
+def _refuse_policy(policy: cabc.Mapping[str, object]) -> None:
+    """Refuse settings that reach inputs outside the digest."""
+    whitelist = typ.cast("dict", policy.get("whitelist", {}))
+    if set(policy) - _POLICY_KEYS or set(whitelist) - _WHITELIST_KEYS:
         msg = "tool.skylos holds a key whose inputs are unknown"
         raise NotReusable(msg)
 
 
-def _add_runtime(
-    total: _Digest, context: SkylosContext, settings: ScanSettings
+def _names_a_path(value: object) -> bool:
+    """Say whether any rule within ``value`` selects by path."""
+    if isinstance(value, dict):
+        return "path" in value or _names_a_path(list(value.values()))
+    return isinstance(value, list) and any(map(_names_a_path, value))
+
+
+def _add_checkout_path(
+    total: Digest, repository: pathlib.Path, policy: cabc.Mapping[str, object]
 ) -> None:
+    """Keep a verdict to this checkout when a rule matches on absolute paths."""
+    if _names_a_path(policy.get("dead_code")):
+        total.add("checkout", str(repository))
+
+
+def _add_runtime(total: Digest, context: SkylosContext, settings: ScanSettings) -> None:
     """Add the command, the interpreter and every piece of installed code."""
     # Placeholders keep the paths of this checkout and environment out.
     command = build_command("python", pathlib.Path("pyproject.toml"), settings)
@@ -212,105 +204,31 @@ def _distributions() -> list[str]:
     return sorted(found)
 
 
-def _add_surroundings(total: _Digest, context: SkylosContext) -> None:
-    """Add what Skylos reads or notices outside the checkout."""
-    repository = context.repository
+def _add_names(total: Digest, repository: pathlib.Path) -> None:
+    """Add the directory names that change what Skylos makes of a file."""
     names = [part for part in repository.parts[:-1] if part in _TELLING_NAMES]
-    # The checkout's own name matters when it is telling or names a package.
-    if repository.name in _TELLING_NAMES or (repository / "__init__.py").exists():
+    if repository.name in _TELLING_NAMES:
         names.append(repository.name)
     total.add("names", *names)
-    for parent in repository.parents:
-        if (parent / _SYNCED_CONFIG).exists():
-            msg = "a .skylos/config.yaml applies"
-            raise NotReusable(msg)
+    # Skylos names modules after the unbroken chain of packages above them.
+    chain = itertools.takewhile(
+        lambda directory: (directory / "__init__.py").exists(),
+        (repository, *repository.parents),
+    )
+    total.add("packages", *(directory.name for directory in chain))
+
+
+def _add_ancestors(total: Digest, repository: pathlib.Path) -> None:
+    """Add what Skylos looks for above the checkout, and how far above."""
+    for depth, parent in enumerate(repository.parents):
+        refuse_synced_config(parent)
         for name in _ABOVE:
             if (parent / name).is_file():
-                total.add("above", name, (parent / name).read_bytes())
-    home = context.environment.get("HOME")
-    feedback = pathlib.Path(home or "/nonexistent", ".skylos", "feedback.json")
-    if home and feedback.exists():
+                total.add("above", str(depth), name, (parent / name).read_bytes())
+
+
+def _add_feedback(total: Digest, environment: cabc.Mapping[str, str]) -> None:
+    """Add the user's Skylos feedback, which tunes its heuristics."""
+    feedback = pathlib.Path(environment["HOME"], ".skylos", "feedback.json")
+    if feedback.exists():
         total.add("feedback", feedback.read_bytes())
-
-
-def _listed_files(total: _Digest, context: SkylosContext) -> list[str]:
-    """Add Git's file list as Skylos receives it, and return the names in it."""
-    command = ["git", "ls-files", "-co", "--exclude-standard"]
-    environment = scan_environment(context.environment)
-    outputs = []
-    # Skylos reads the newline form, where `core.quotePath` can hide a file from
-    # it; the NUL form gives the exact names to hash.
-    for arguments in (command, [*command, "-z"]):
-        result = run_command(
-            arguments, context.repository, environment, _LIST_TIMEOUT_SECONDS
-        )
-        if result.returncode != 0:
-            msg = "git cannot list the checkout"
-            raise NotReusable(msg)
-        total.add("listing", result.stdout)
-        outputs.append(result.stdout)
-    return [name for name in outputs[1].split("\0") if name]
-
-
-def _root_files(
-    repository: pathlib.Path, roots: tuple[str, ...]
-) -> tuple[list[str], set[pathlib.Path]]:
-    """List every file under the roots, and the directories that hold them."""
-    files: list[str] = []
-    directories = {repository}
-    for root in roots:
-        top = repository / root
-        directories.update(
-            parent for parent in top.parents if parent.is_relative_to(repository)
-        )
-        if not top.is_dir():
-            files.append(root)
-            continue
-        for current, children, names in os.walk(top, onerror=_unreadable):
-            children[:] = sorted(set(children) - _UNSCANNED)
-            here = pathlib.Path(current)
-            directories.add(here)
-            files.extend(
-                (here / name).relative_to(repository).as_posix()
-                for name in names
-                if not name.endswith(".pyc")
-            )
-    return files, directories
-
-
-def _unreadable(error: OSError) -> None:
-    """Stop rather than skip a directory that cannot be listed."""
-    raise error
-
-
-def _add_file(total: _Digest, repository: pathlib.Path, name: str) -> None:
-    """Add one listed file: its content, or what stands in its place."""
-    if pathlib.PurePosixPath(name).parts[-2:] == _SYNCED_CONFIG.parts:
-        msg = "a .skylos/config.yaml applies"
-        raise NotReusable(msg)
-    path = repository / name
-    total.add("file", name)
-    if path.is_symlink():
-        total.add("link", str(path.readlink()))
-        if path.is_dir() and not path.resolve().is_relative_to(repository):
-            msg = "a symbolic link leads to a directory outside the checkout"
-            raise NotReusable(msg)
-        if not path.is_file():
-            return
-    try:
-        mode = path.stat().st_mode
-    except FileNotFoundError:
-        # Deleted but still in the index; a race is caught after the scan.
-        total.add("absent")
-        return
-    if not stat.S_ISREG(mode):
-        msg = "a listed path is not a file: a submodule or nested repository"
-        raise NotReusable(msg)
-    total.add("content", path.read_bytes())
-
-
-def _refuse_synced_config(directories: set[pathlib.Path]) -> None:
-    """Refuse a synced configuration that Git does not list."""
-    if any((directory / _SYNCED_CONFIG).exists() for directory in directories):
-        msg = "a .skylos/config.yaml applies"
-        raise NotReusable(msg)

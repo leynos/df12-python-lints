@@ -362,7 +362,7 @@ def test_different_records_never_share_a_digest(
     """Moving bytes between records changes the digest."""
     digests = []
     for parts in (first, second):
-        total = scan_inputs._Digest()
+        total = scan_inputs.Digest()
         total.add(*parts)
         digests.append(total.hexdigest())
     assert (digests[0] == digests[1]) == (first == second), "expected equal digests"

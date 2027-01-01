@@ -14,6 +14,11 @@ the dead code, or record a documented exception if something outside the
 scanned roots calls it. See
 [Reproducible results](users-guide.md#reproducible-results).
 
+`check` and `prune` no longer read `.coverage` or `.skylos_trace`. Skylos
+counted a definition as used when either recorded its `def` line, which an
+import alone does, so a local test run could hide dead code that continuous
+integration reports. Remove what now shows, or record an exception.
+
 ## Settings that are now refused
 
 Each of these makes the command exit `2` until the configuration is corrected.
@@ -43,6 +48,14 @@ Each of these makes the command exit `2` until the configuration is corrected.
 exits `1` when there are any. `df12-skylos prune --write` removes them. Run it
 after `check` passes on the new version, and read the diff before committing
 it. See [Stale exceptions](users-guide.md#stale-exceptions).
+
+## Reused results
+
+`df12-skylos check` no longer scans while nothing the scan reads has changed
+since a clean scan. It prints that the stored result was reused. Force a scan
+with `df12-skylos check --no-cache`. Continuous integration (any run with `CI`
+set) always scans, so no workflow change is needed. Results are kept in
+`$XDG_CACHE_HOME/df12-python-lints/skylos`, or under `~/.cache`.
 
 ## Behaviour to know about
 

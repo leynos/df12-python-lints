@@ -50,14 +50,14 @@ class Verdict:
     def is_clean(self) -> bool:
         """Say whether these inputs are recorded as clean."""
         try:
-            if self.entry.read_text(encoding="ascii") != self.entry.name:
-                return False
+            return self.entry.read_text(encoding="ascii") == self.entry.name
         except (OSError, UnicodeDecodeError):
             return False
-        # Freshen it, so that pruning drops the results nobody asks for.
-        with contextlib.suppress(OSError):
+
+    def mark_used(self) -> None:
+        """Freshen the marker, so pruning drops the ones nobody asks for."""
+        with _tolerated("mark-used"):
             os.utime(self.entry)
-        return True
 
     def record_clean(self) -> None:
         """Store a clean verdict, unless the inputs changed during the scan."""
@@ -72,29 +72,55 @@ class Verdict:
             self.entry.unlink(missing_ok=True)
 
 
+@dc.dataclass(frozen=True, slots=True)
+class Unavailable:
+    """Nothing may be reused or stored for the current inputs.
+
+    Attributes
+    ----------
+    reason : str
+        Why, for the log. It never holds a path.
+    """
+
+    reason: str
+
+    def record_clean(self) -> None:
+        """Do nothing: nothing may be stored."""
+
+    def forget(self) -> None:
+        """Do nothing: nothing was stored."""
+
+
 def find(
     context: SkylosContext,
     settings: ScanSettings,
     policy: cabc.Mapping[str, object],
-) -> Verdict | None:
+) -> Verdict | Unavailable:
     """Locate the verdict for the current inputs.
 
     Returns
     -------
-    Verdict | None
-        ``None`` when nothing may be reused or stored for them.
+    Verdict | Unavailable
+        :class:`Unavailable`, with the reason, when the store or the inputs
+        cannot be trusted.
     """
     directory = _directory(context.environment)
     if directory is None:
-        return None
+        return Unavailable("no cache directory is named")
+    # A marker that could not be removed must not answer for a later check.
+    if directory.exists() and not os.access(directory, os.W_OK | os.X_OK):
+        return Unavailable("the store cannot be written")
 
     def digest() -> str:
         """Digest the inputs as they are now."""
         return scan_inputs.digest(context, settings, policy)
 
-    with _tolerated("find"):
+    try:
         return Verdict(directory / digest(), digest)
-    return None
+    except scan_inputs.NotReusable as refusal:
+        return Unavailable(str(refusal))
+    except Exception as error:  # ruff: ignore[catch-exception-or-base-exception] - reuse must never fail the gate.
+        return Unavailable(type(error).__name__)
 
 
 @contextlib.contextmanager
