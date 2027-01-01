@@ -310,8 +310,10 @@ the native `exclude` setting prune a named folder.
 `scan_inputs.digest` holds the list of what the scan reads. When the pin moves,
 trace a scan again (`strace -f -e trace=%file,getdents64`) on a consumer and
 read the release for new optional inputs before trusting the list. A new input
-goes into the digest, or makes it raise `NotReusable`; `reuse.find` turns every
-exception into "scan as usual".
+goes into the digest, or makes it raise `NotReusable`; `reuse.locate` turns
+every exception into "scan as usual". `SkylosContext.git_runner` and
+`SkylosContext.runtime` supply the file list and the interpreter facts of the
+key, so that a test can substitute them.
 
 The tests mirror the duplication layers: hermetic unit tests with a scripted
 subprocess boundary and probe; bounded tests against the real pinned Skylos

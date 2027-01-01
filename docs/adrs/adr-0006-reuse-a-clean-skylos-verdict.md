@@ -43,12 +43,14 @@ them happens to hold. Beyond the Python files under the roots, it reads:
   parent directory names that Skylos treats specially. Times are never used.
 - A scan runs, and nothing is stored, when an input cannot be pinned down: not
   the top of a Git checkout; a submodule or nested repository; a link to a
-  directory outside the checkout; any `SKYLOS_` environment variable; a
+  directory outside the checkout; a `package.json`, `tsconfig.json`,
+  `lerna.json`, `pnpm-workspace.yaml` or `rush.json` above the checkout, which
+  can move the analysis root; any `SKYLOS_` environment variable; a
   `.skylos/config.yaml`; a `[tool.skylos]` key other than `gate`, `exclude`,
   `whitelist` or `dead_code`, or a whitelist table other than `documented` or
   `names` (`addopts` can widen the scan, and a temporary exception lapses by
   date); or any error while reading.
-- With `CI` set, every check scans. No CI cache step is added.
+- With a non-empty `CI`, every check scans. No CI cache step is added.
 - Only a clean verdict is stored, and only if the key is the same after the
   scan as before it. A scan that does not pass removes the entry for its key.
 - The store is `$XDG_CACHE_HOME/df12-python-lints/skylos`, or under
@@ -66,7 +68,13 @@ Review added these rules:
   old marker could then not be removed.
 - Each file above the checkout is keyed with how far above it lies, with the
   names of the unbroken chain of packages.
-- When an entry-point rule selects by `path`, the checkout's own path is keyed.
+- When an entry-point rule selects by `path`, or an `exclude` entry holds a
+  separator, the checkout's own path is keyed: Skylos matches the first against
+  absolute paths and resolves the second against the scan root.
+- `target` directories under a root are keyed. Skylos's optional native file
+  discovery reads them.
+- A scan that does not pass removes the entry for its key again when it ends,
+  so that an overlapping scan of the same inputs cannot leave a pass behind.
 
 ## Known risks and limitations
 
@@ -75,3 +83,6 @@ Review added these rules:
 - The list of what Skylos reads holds for the pinned release. Moving the pin
   means tracing it again.
 - An input that changes and changes back during one scan is not detected.
+- While the store cannot be written, nothing is reused, but a forced scan that
+  fails cannot remove an older entry either; that entry can answer for the same
+  inputs once the store can be written again.
