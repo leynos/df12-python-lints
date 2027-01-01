@@ -8,6 +8,8 @@ the process working directory is never changed.
 from __future__ import annotations
 
 import dataclasses as dc
+import platform
+import sys
 import typing as typ
 
 from df12_python_lints._runtime import resolve_repository, run_command
@@ -21,6 +23,33 @@ if typ.TYPE_CHECKING:
     from df12_python_lints._runtime import CommandRunner
 
 DEFAULT_TIMEOUT_SECONDS = 600
+
+
+@dc.dataclass(frozen=True, slots=True)
+class RuntimeFacts:
+    """What the running interpreter contributes to a reused verdict's key.
+
+    Attributes
+    ----------
+    version : str
+        The interpreter's full version.
+    platform : str
+        The operating system.
+    machine : str
+        The processor architecture.
+    path : tuple[str, ...]
+        Where distributions are imported from.
+    """
+
+    version: str
+    platform: str
+    machine: str
+    path: tuple[str, ...]
+
+    @classmethod
+    def detect(cls) -> RuntimeFacts:
+        """Read the facts of this interpreter."""
+        return cls(sys.version, sys.platform, platform.machine(), tuple(sys.path))
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -39,6 +68,10 @@ class SkylosContext:
         Subprocess boundary; replaced in tests.
     timeout_seconds : int
         Bound on the scan.
+    git_runner : CommandRunner
+        Lists the checkout's files for a reused verdict; replaced in tests.
+    runtime : RuntimeFacts
+        Interpreter facts for a reused verdict; replaced in tests.
     """
 
     repository: pathlib.Path
@@ -46,6 +79,8 @@ class SkylosContext:
     probe: BackendProbe
     runner: CommandRunner = run_command
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS
+    git_runner: CommandRunner = run_command
+    runtime: RuntimeFacts = dc.field(default_factory=RuntimeFacts.detect)
 
     @property
     def pyproject(self) -> pathlib.Path:

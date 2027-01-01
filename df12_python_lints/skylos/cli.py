@@ -4,7 +4,9 @@ Operations
 ----------
 ``check``
     Validate the configuration, verify the interpreter and backend pin, and
-    run the native gate over the production roots in one invocation.
+    run the native gate over the production roots in one invocation, or reuse
+    a clean result while nothing the scan reads has changed (``--no-cache``
+    scans regardless).
 ``validate-config``
     Validate the configuration only: no analysis, no provisioning, no edits.
 ``allow``
@@ -78,6 +80,11 @@ def build_parser() -> argparse.ArgumentParser:
         sub.choices[name].add_argument(
             "--timeout", type=int, default=600, help="timeout of each scan in seconds"
         )
+    sub.choices["check"].add_argument(
+        "--no-cache",
+        action="store_true",
+        help="scan even when a clean result is stored for unchanged inputs",
+    )
     sub.choices["prune"].add_argument(
         "--write", action="store_true", help="remove them from pyproject.toml"
     )
@@ -143,7 +150,10 @@ def _dispatch(
 ) -> int:
     """Run the selected operation and log its outcome."""
     if args.command == "check":
-        return observe("check", lambda: commands.run_check(context, streams))
+        return observe(
+            "check",
+            lambda: commands.run_check(context, streams, use_cache=not args.no_cache),
+        )
     if args.command == "validate-config":
         return observe(
             "validate-config",

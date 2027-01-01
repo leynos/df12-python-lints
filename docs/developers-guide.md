@@ -232,19 +232,22 @@ and the duplication-specific lock.
 `df12_python_lints/skylos/` implements `df12-skylos`. Skylos itself stays the
 authority; the package validates, invokes and adapts.
 
-| Module        | Responsibility                                                                                             |
-| ------------- | ---------------------------------------------------------------------------------------------------------- |
-| `cli.py`      | argparse surface and the explicit context construction                                                     |
-| `context.py`  | `SkylosContext`: repository, environment, probe, subprocess boundary                                       |
-| `settings.py` | the wrapper table `[tool.df12_skylos]` (roots and minimum interpreter)                                     |
-| `config.py`   | fail-closed validation of the consumed `[tool.skylos]` schema; a whitelist name with no reason is an error |
-| `backend.py`  | the pin, runtime verification, the scan argument vector and outcome mapping                                |
-| `allow.py`    | documented-whitelist authoring through the shared manifest transaction                                     |
-| `prune.py`    | which exempted names hide nothing, decided by comparing scans                                              |
-| `report.py`   | parsing of the native JSON report into the names it lists                                                  |
-| `trial.py`    | a scan of the tree under a temporary manifest                                                              |
-| `removal.py`  | comment-preserving removal of exempted names from the manifest                                             |
-| `commands.py` | `check`, `validate-config`, `allow` and `prune`, and the exit statuses                                     |
+| Module           | Responsibility                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| `cli.py`         | argparse surface and the explicit context construction                                                     |
+| `context.py`     | `SkylosContext`: repository, environment, probe, subprocess boundary                                       |
+| `settings.py`    | the wrapper table `[tool.df12_skylos]` (roots and minimum interpreter)                                     |
+| `config.py`      | fail-closed validation of the consumed `[tool.skylos]` schema; a whitelist name with no reason is an error |
+| `backend.py`     | the pin, runtime verification, the scan argument vector and outcome mapping                                |
+| `allow.py`       | documented-whitelist authoring through the shared manifest transaction                                     |
+| `prune.py`       | which exempted names hide nothing, decided by comparing scans                                              |
+| `report.py`      | parsing of the native JSON report into the names it lists                                                  |
+| `trial.py`       | a scan of the tree under a temporary manifest                                                              |
+| `removal.py`     | comment-preserving removal of exempted names from the manifest                                             |
+| `scan_inputs.py` | the digest of everything the scan reads, and when there cannot be one                                      |
+| `scan_files.py`  | the checkout's files as that digest takes them                                                             |
+| `reuse.py`       | the store of clean verdicts                                                                                |
+| `commands.py`    | `check`, `validate-config`, `allow` and `prune`, and the exit statuses                                     |
 
 The design decisions are recorded in
 [ADR 003](adrs/adr-0003-df12-skylos-command.md).
@@ -301,6 +304,16 @@ the whitelist matches the simple name with `fnmatch`; a configuration without
 exits `2` with `SKY-ANALYSIS-INCOMPLETE`; and a root with no Python files logs
 `No Python files found in <root>` and exits `0`. Both the CLI `--exclude` and
 the native `exclude` setting prune a named folder.
+
+`check` reuses a clean verdict
+([ADR 006](adrs/adr-0006-reuse-a-clean-skylos-verdict.md)).
+`scan_inputs.digest` holds the list of what the scan reads. When the pin moves,
+trace a scan again (`strace -f -e trace=%file,getdents64`) on a consumer and
+read the release for new optional inputs before trusting the list. A new input
+goes into the digest, or makes it raise `NotReusable`; `reuse.locate` turns
+every exception into "scan as usual". `SkylosContext.git_runner` and
+`SkylosContext.runtime` supply the file list and the interpreter facts of the
+key, so that a test can substitute them.
 
 The tests mirror the duplication layers: hermetic unit tests with a scripted
 subprocess boundary and probe; bounded tests against the real pinned Skylos
