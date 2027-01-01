@@ -145,13 +145,11 @@ def run_check(
         backend = verify_backend(settings, context.probe)
         policy = tomllib.loads(text)["tool"]["skylos"]
         verdict = reuse.find(context, settings, policy)
-        stored = verdict if use_cache else None
-        if stored is not None and stored.is_clean():
+        if _answers(verdict, use_cache=use_cache):
             _warn(warnings, streams)
             return _report_reused(backend, streams)
         # Before the scan, so that one which fails or dies leaves no old pass.
-        if verdict is not None:
-            verdict.forget()
+        verdict.forget()
         outcome = _scan(context, settings, warnings, streams)
     except ToolConfigError as error:
         failure("check", error)
@@ -162,7 +160,7 @@ def run_check(
         backend.split(" under", maxsplit=1)[0].replace(" ", "-"),
         outcome,
     )
-    if verdict is not None and outcome == "clean":
+    if outcome == "clean":
         verdict.record_clean()
     if outcome == "blocking":
         print(
@@ -172,6 +170,21 @@ def run_check(
         return EXIT_BLOCKING
     print(f"skylos gate passed ({backend})", file=streams.out)
     return EXIT_OK
+
+
+def _answers(verdict: reuse.Verdict | reuse.Unavailable, *, use_cache: bool) -> bool:
+    """Say whether a stored pass answers this check, and log the decision."""
+    if isinstance(verdict, reuse.Unavailable):
+        _LOG.info("reuse outcome=unavailable reason=%r", verdict.reason)
+    elif not use_cache:
+        _LOG.info("reuse outcome=bypass")
+    elif verdict.is_clean():
+        _LOG.info("reuse outcome=hit")
+        verdict.mark_used()
+        return True
+    else:
+        _LOG.info("reuse outcome=miss")
+    return False
 
 
 def _scan(

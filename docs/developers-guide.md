@@ -245,6 +245,7 @@ authority; the package validates, invokes and adapts.
 | `trial.py`       | a scan of the tree under a temporary manifest                                                              |
 | `removal.py`     | comment-preserving removal of exempted names from the manifest                                             |
 | `scan_inputs.py` | the digest of everything the scan reads, and when there cannot be one                                      |
+| `scan_files.py`  | the checkout's files as that digest takes them                                                             |
 | `reuse.py`       | the store of clean verdicts                                                                                |
 | `commands.py`    | `check`, `validate-config`, `allow` and `prune`, and the exit statuses                                     |
 

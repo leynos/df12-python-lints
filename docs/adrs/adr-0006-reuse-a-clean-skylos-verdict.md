@@ -55,6 +55,16 @@ them happens to hold. Beyond the Python files under the roots, it reads:
   unaffected: `prune` scans under temporary manifests and never consults the
   store.
 
+Review added these rules:
+
+- A scan runs when `HOME` is not absolute, because Skylos would find the home
+  directory some other way, and when the store cannot be written, because an
+  old marker could then not be removed.
+- Each file above the checkout is keyed with how far above it lies, with the
+  names of the unbroken chain of packages, and so are coverage and trace files
+  there, which a workspace above can bring into the scan.
+- When an entry-point rule selects by `path`, the checkout's own path is keyed.
+
 ## Known risks and limitations
 
 - Any edit to a listed file, documentation included, causes a scan. That is
