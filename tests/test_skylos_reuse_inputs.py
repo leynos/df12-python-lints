@@ -351,4 +351,3 @@ def test_a_changed_evidence_file_does_not_cause_a_scan(
     checkout.write(name, "two\n")
     assert _REUSED in checkout.check()[1], "expected the verdict to be reused"
     assert checkout.scans() == 1, "expected no further scan"
-
