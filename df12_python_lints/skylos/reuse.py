@@ -51,7 +51,10 @@ class Verdict:
         """Say whether these inputs are recorded as clean."""
         try:
             return self.entry.read_text(encoding="ascii") == self.entry.name
-        except (OSError, UnicodeDecodeError):
+        except FileNotFoundError:
+            return False
+        except (OSError, UnicodeDecodeError) as error:
+            _log_unavailable("read", error)
             return False
 
     def mark_used(self) -> None:
@@ -91,12 +94,12 @@ class Unavailable:
         """Do nothing: nothing was stored."""
 
 
-def find(
+def locate(
     context: SkylosContext,
     settings: ScanSettings,
     policy: cabc.Mapping[str, object],
 ) -> Verdict | Unavailable:
-    """Locate the verdict for the current inputs.
+    """Locate the verdict for the current inputs, writing nothing.
 
     Returns
     -------
@@ -104,23 +107,31 @@ def find(
         :class:`Unavailable`, with the reason, when the store or the inputs
         cannot be trusted.
     """
-    directory = _directory(context.environment)
-    if directory is None:
-        return Unavailable("no cache directory is named")
-    # A marker that could not be removed must not answer for a later check.
-    if directory.exists() and not os.access(directory, os.W_OK | os.X_OK):
-        return Unavailable("the store cannot be written")
 
     def digest() -> str:
         """Digest the inputs as they are now."""
         return scan_inputs.digest(context, settings, policy)
 
     try:
+        directory = _store(context.environment)
+        if isinstance(directory, Unavailable):
+            return directory
         return Verdict(directory / digest(), digest)
     except scan_inputs.NotReusable as refusal:
         return Unavailable(str(refusal))
     except Exception as error:  # ruff: ignore[catch-exception-or-base-exception] - reuse must never fail the gate.
         return Unavailable(type(error).__name__)
+
+
+def _store(environment: cabc.Mapping[str, str]) -> pathlib.Path | Unavailable:
+    """Return the store, if the environment names one that can be cleared."""
+    directory = _directory(environment)
+    if directory is None:
+        return Unavailable("no cache directory is named")
+    # A marker that could not be removed must not answer for a later check.
+    if directory.exists() and not os.access(directory, os.W_OK | os.X_OK):
+        return Unavailable("the store cannot be written")
+    return directory
 
 
 @contextlib.contextmanager
@@ -129,11 +140,16 @@ def _tolerated(operation: str) -> cabc.Generator[None]:
     try:
         yield
     except Exception as error:  # ruff: ignore[catch-exception-or-base-exception] - reuse must never fail the gate.
-        _LOG.info(
-            "reuse operation=%s unavailable category=%s",
-            operation,
-            type(error).__name__,
-        )
+        _log_unavailable(operation, error)
+
+
+def _log_unavailable(operation: str, error: Exception) -> None:
+    """Log the kind of trouble the store gave, never a path."""
+    _LOG.info(
+        "reuse operation=%s unavailable category=%s",
+        operation,
+        type(error).__name__,
+    )
 
 
 def _directory(environment: cabc.Mapping[str, str]) -> pathlib.Path | None:

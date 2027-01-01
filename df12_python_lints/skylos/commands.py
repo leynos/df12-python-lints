@@ -79,11 +79,29 @@ def load_policy(
     ToolConfigError
         If the manifest is unreadable or any consumed table is invalid.
     """
+    data = _parse_manifest(context, _read_manifest(context) if text is None else text)
+    return _validate_policy(context, data)
+
+
+def _parse_manifest(context: SkylosContext, text: str) -> dict[str, typ.Any]:
+    """Parse the manifest's text.
+
+    Raises
+    ------
+    ToolConfigError
+        If it is not TOML.
+    """
     try:
-        data = tomllib.loads(_read_manifest(context) if text is None else text)
+        return tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         msg = f"cannot read {context.pyproject}: {error}"
         raise ToolConfigError(msg) from error
+
+
+def _validate_policy(
+    context: SkylosContext, data: dict[str, typ.Any]
+) -> tuple[ScanSettings, tuple[str, ...]]:
+    """Validate every consumed table of a parsed manifest."""
     warnings = validate_native(data)
     return load_scan_settings(data, repository=context.repository), warnings
 
@@ -140,17 +158,24 @@ def run_check(
         failed analysis.
     """
     try:
-        text = _read_manifest(context)
-        settings, warnings = load_policy(context, text)
+        data = _parse_manifest(context, _read_manifest(context))
+        settings, warnings = _validate_policy(context, data)
         backend = verify_backend(settings, context.probe)
-        policy = tomllib.loads(text)["tool"]["skylos"]
-        verdict = reuse.find(context, settings, policy)
-        if _answers(verdict, use_cache=use_cache):
+        verdict = reuse.locate(context, settings, data["tool"]["skylos"])
+        decision = _reuse_decision(verdict, use_cache=use_cache)
+        _note_reuse(verdict, decision)
+        if decision == "hit":
             _warn(warnings, streams)
             return _report_reused(backend, streams)
         # Before the scan, so that one which fails or dies leaves no old pass.
         verdict.forget()
-        outcome = _scan(context, settings, warnings, streams)
+        outcome = None
+        try:
+            outcome = _scan(context, settings, warnings, streams)
+        finally:
+            # An overlapping scan of the same inputs may have recorded a pass.
+            if outcome != "clean":
+                verdict.forget()
     except ToolConfigError as error:
         failure("check", error)
         print(describe(error), file=streams.err)
@@ -172,19 +197,25 @@ def run_check(
     return EXIT_OK
 
 
-def _answers(verdict: reuse.Verdict | reuse.Unavailable, *, use_cache: bool) -> bool:
-    """Say whether a stored pass answers this check, and log the decision."""
+def _reuse_decision(
+    verdict: reuse.Verdict | reuse.Unavailable, *, use_cache: bool
+) -> typ.Literal["unavailable", "bypass", "hit", "miss"]:
+    """Decide whether a stored pass answers this check; change nothing."""
     if isinstance(verdict, reuse.Unavailable):
-        _LOG.info("reuse outcome=unavailable reason=%r", verdict.reason)
-    elif not use_cache:
-        _LOG.info("reuse outcome=bypass")
-    elif verdict.is_clean():
-        _LOG.info("reuse outcome=hit")
+        return "unavailable"
+    if not use_cache:
+        return "bypass"
+    return "hit" if verdict.is_clean() else "miss"
+
+
+def _note_reuse(verdict: reuse.Verdict | reuse.Unavailable, decision: str) -> None:
+    """Log the decision, and freshen a marker that is about to answer."""
+    if isinstance(verdict, reuse.Unavailable):
+        _LOG.info("reuse outcome=%s reason=%r", decision, verdict.reason)
+        return
+    _LOG.info("reuse outcome=%s", decision)
+    if decision == "hit":
         verdict.mark_used()
-        return True
-    else:
-        _LOG.info("reuse outcome=miss")
-    return False
 
 
 def _scan(

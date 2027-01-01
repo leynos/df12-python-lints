@@ -48,9 +48,9 @@ it. See [Stale exceptions](users-guide.md#stale-exceptions).
 
 `df12-skylos check` no longer scans while nothing the scan reads has changed
 since a clean scan. It prints that the stored result was reused. Force a scan
-with `df12-skylos check --no-cache`. Continuous integration (any run with `CI`
-set) always scans, so no workflow change is needed. Results are kept in
-`$XDG_CACHE_HOME/df12-python-lints/skylos`, or under `~/.cache`.
+with `df12-skylos check --no-cache`. Continuous integration (any run with a
+non-empty `CI`) always scans, so no workflow change is needed. Results are kept
+in `$XDG_CACHE_HOME/df12-python-lints/skylos`, or under `~/.cache`.
 
 ## Behaviour to know about
 

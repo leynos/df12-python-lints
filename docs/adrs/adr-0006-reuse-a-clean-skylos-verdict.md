@@ -44,7 +44,7 @@ them happens to hold. Beyond the Python files under the roots, it reads:
   `whitelist` or `dead_code`, or a whitelist table other than `documented` or
   `names` (`addopts` can widen the scan, and a temporary exception lapses by
   date); or any error while reading.
-- With `CI` set, every check scans. No CI cache step is added.
+- With a non-empty `CI`, every check scans. No CI cache step is added.
 - Only a clean verdict is stored, and only if the key is the same after the
   scan as before it. A scan that does not pass removes the entry for its key.
 - The store is `$XDG_CACHE_HOME/df12-python-lints/skylos`, or under
@@ -63,7 +63,13 @@ Review added these rules:
 - Each file above the checkout is keyed with how far above it lies, with the
   names of the unbroken chain of packages, and so are coverage and trace files
   there, which a workspace above can bring into the scan.
-- When an entry-point rule selects by `path`, the checkout's own path is keyed.
+- When an entry-point rule selects by `path`, or an `exclude` entry holds a
+  separator, the checkout's own path is keyed: Skylos matches the first against
+  absolute paths and resolves the second against the scan root.
+- `target` directories under a root are keyed. Skylos's optional native file
+  discovery reads them.
+- A scan that does not pass removes the entry for its key again when it ends,
+  so that an overlapping scan of the same inputs cannot leave a pass behind.
 
 ## Known risks and limitations
 

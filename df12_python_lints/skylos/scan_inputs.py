@@ -23,8 +23,6 @@ from __future__ import annotations
 
 import itertools
 import pathlib
-import platform
-import sys
 import typing as typ
 
 from .backend import SCAN_HASH_SEED, build_command
@@ -117,6 +115,16 @@ def digest(
     if not (repository / ".git").exists():
         msg = "not the top of a Git checkout"
         raise NotReusable(msg)
+    return _hash_inputs(context, settings, policy)
+
+
+def _hash_inputs(
+    context: SkylosContext,
+    settings: ScanSettings,
+    policy: cabc.Mapping[str, object],
+) -> str:
+    """Hash the inputs of a checkout that may be answered from the store."""
+    repository = context.repository
     total = Digest()
     _add_runtime(total, context, settings)
     _add_checkout_path(total, repository, policy)
@@ -163,11 +171,24 @@ def _names_a_path(value: object) -> bool:
     return isinstance(value, list) and any(map(_names_a_path, value))
 
 
+def _selects_by_location(policy: cabc.Mapping[str, object]) -> bool:
+    """Say whether a setting can match differently from another checkout.
+
+    A ``dead_code`` rule can select by absolute path. Skylos also resolves an
+    exclusion that holds a separator against the scan root, whether it is
+    absolute or begins with the root's name.
+    """
+    exclusions = typ.cast("cabc.Iterable[object]", policy.get("exclude", ()))
+    return _names_a_path(policy.get("dead_code")) or any(
+        "/" in str(entry) or "\\" in str(entry) for entry in exclusions
+    )
+
+
 def _add_checkout_path(
     total: Digest, repository: pathlib.Path, policy: cabc.Mapping[str, object]
 ) -> None:
-    """Keep a verdict to this checkout when a rule matches on absolute paths."""
-    if _names_a_path(policy.get("dead_code")):
+    """Keep a verdict to this checkout when a setting matches on its location."""
+    if _selects_by_location(policy):
         total.add("checkout", str(repository))
 
 
@@ -179,23 +200,23 @@ def _add_runtime(total: Digest, context: SkylosContext, settings: ScanSettings) 
     probe = context.probe
     total.add(
         "runtime",
-        sys.version,
-        platform.machine(),
-        sys.platform,
+        context.runtime.version,
+        context.runtime.machine,
+        context.runtime.platform,
         repr(probe.interpreter),
         str(probe.installed()),
         "distributions",
-        *_distributions(),
+        *_distributions(context.runtime.path),
     )
     package = pathlib.Path(__file__).resolve().parent.parent
     for source in sorted(package.rglob("*.py")):
         total.add(source.relative_to(package).as_posix(), source.read_bytes())
 
 
-def _distributions() -> list[str]:
+def _distributions(path: cabc.Iterable[str]) -> list[str]:
     """Name every installed distribution with its version, without reading each."""
     found: set[str] = set()
-    for entry in sys.path:
+    for entry in path:
         directory = pathlib.Path(entry or ".")
         if directory.is_dir():
             found.update(

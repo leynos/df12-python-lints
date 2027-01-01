@@ -6,7 +6,8 @@ Accepted. Native Skylos stays the analysis and gating authority; the package
 validates, invokes and adapts.
 
 Amended by [ADR-0004](adr-0004-documentation-is-not-evidence-of-use.md) and
-[ADR-0005](adr-0005-gates-refuse-unsafe-configuration.md) (2026-12-24).
+[ADR-0005](adr-0005-gates-refuse-unsafe-configuration.md) (2026-12-24). Amended
+by [ADR-0006](adr-0006-reuse-a-clean-skylos-verdict.md) (2026-12-31).
 
 ## Date
 

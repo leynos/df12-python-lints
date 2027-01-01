@@ -609,14 +609,14 @@ Results are kept in `$XDG_CACHE_HOME/df12-python-lints/skylos` (by default
 `~/.cache`), at most 256 of them, shared by every worktree with the same
 content. Deleting that directory costs one scan.
 
-`check` always scans when `CI` or any `SKYLOS_` variable is set, when `HOME` is
-not an absolute path, when the store cannot be written, outside the top of a
-Git checkout, with a submodule or nested repository, with a
+`check` always scans when `CI` is non-empty or any `SKYLOS_` variable is set,
+when `HOME` is not an absolute path, when the store cannot be written, outside
+the top of a Git checkout, with a submodule or nested repository, with a
 `.skylos/config.yaml`, with `[tool.skylos]` keys beyond `gate`, `exclude`,
 `whitelist` and `dead_code` (or a temporary whitelist), or when an input cannot
-be read. A verdict reached under an entry-point rule that selects by `path` is
-reused only in the checkout that earned it. `--verbose` logs which of these
-happened.
+be read. A verdict reached under an entry-point rule that selects by `path`, or
+under an `exclude` entry that holds a `/`, is reused only in the checkout that
+earned it. `--verbose` logs which of these happened.
 
 ### Configuration
 

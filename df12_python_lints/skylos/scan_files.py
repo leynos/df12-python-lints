@@ -13,8 +13,6 @@ import pathlib
 import stat
 import typing as typ
 
-from df12_python_lints._runtime import run_command
-
 from .backend import scan_environment
 
 if typ.TYPE_CHECKING:
@@ -30,7 +28,6 @@ _UNSCANNED = frozenset({
     ".venv",
     "__pycache__",
     "node_modules",
-    "target",
     "venv",
 })
 
@@ -70,7 +67,7 @@ def listed_files(total: Digest, context: SkylosContext) -> list[str]:
     # Skylos reads the newline form, where `core.quotePath` can hide a file from
     # it; the NUL form gives the exact names to hash.
     for arguments in (command, [*command, "-z"]):
-        result = run_command(
+        result = context.git_runner(
             arguments, context.repository, environment, _LIST_TIMEOUT_SECONDS
         )
         if result.returncode != 0:
