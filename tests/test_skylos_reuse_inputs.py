@@ -343,11 +343,13 @@ def test_an_exclusion_with_a_backslash_keeps_a_verdict_to_its_checkout(
 
 
 @pytest.mark.parametrize("name", [".coverage", ".skylos_trace"])
+@pytest.mark.parametrize("place", ["", "../"], ids=["in-checkout", "above-checkout"])
 def test_a_changed_evidence_file_does_not_cause_a_scan(
-    checkout: Checkout, name: str
+    checkout: Checkout, place: str, name: str
 ) -> None:
     """The scan reads neither file, so neither is part of the key."""
-    checkout.write(name, "one\n")
-    checkout.write(name, "two\n")
+    checkout.write(place + name, "one\n")
+    assert checkout.check()[0] == 0, "expected a clean check"
+    checkout.write(place + name, "two\n")
     assert _REUSED in checkout.check()[1], "expected the verdict to be reused"
     assert checkout.scans() == 1, "expected no further scan"
