@@ -7,7 +7,9 @@ the scan reads has changed. Amends [ADR 003](adr-0003-df12-skylos-command.md).
 
 Amended on 2026-12-31 by
 [ADR 004](adr-0004-documentation-is-not-evidence-of-use.md#amendments): the
-scan no longer reads `.coverage` or `.skylos_trace`, so neither is keyed.
+scan no longer reads `.coverage` or `.skylos_trace`, so neither is keyed as
+evidence. Either is still hashed like any other file where Git lists it or it
+lies under a production root.
 
 ## Date
 
