@@ -343,3 +343,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["df12_python_lints"]
+
+[tool.mutmut]
+source_paths = ["df12_python_lints/"]
+pytest_add_cli_args_test_selection = ["tests/"]
